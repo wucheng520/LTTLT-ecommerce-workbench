@@ -1003,6 +1003,51 @@
     {
       "module": "sales",
       "method": "GET",
+      "path": "/skills/monthly-sales-reconciliation.zip",
+      "kind": "ui",
+      "remote": true,
+      "uiOnly": false,
+      "operationId": "sales:GET:/skills/monthly-sales-reconciliation.zip"
+    },
+    {
+      "module": "sales",
+      "method": "GET",
+      "path": "/skills/monthly-sales-reconciliation/agents/openai.yaml",
+      "kind": "ui",
+      "remote": true,
+      "uiOnly": false,
+      "operationId": "sales:GET:/skills/monthly-sales-reconciliation/agents/openai.yaml"
+    },
+    {
+      "module": "sales",
+      "method": "GET",
+      "path": "/skills/monthly-sales-reconciliation/references/erp.md",
+      "kind": "ui",
+      "remote": true,
+      "uiOnly": false,
+      "operationId": "sales:GET:/skills/monthly-sales-reconciliation/references/erp.md"
+    },
+    {
+      "module": "sales",
+      "method": "GET",
+      "path": "/skills/monthly-sales-reconciliation/references/sources.md",
+      "kind": "ui",
+      "remote": true,
+      "uiOnly": false,
+      "operationId": "sales:GET:/skills/monthly-sales-reconciliation/references/sources.md"
+    },
+    {
+      "module": "sales",
+      "method": "GET",
+      "path": "/skills/monthly-sales-reconciliation/SKILL.md",
+      "kind": "ui",
+      "remote": true,
+      "uiOnly": false,
+      "operationId": "sales:GET:/skills/monthly-sales-reconciliation/SKILL.md"
+    },
+    {
+      "module": "sales",
+      "method": "GET",
       "path": "/style.css",
       "kind": "ui",
       "remote": true,
