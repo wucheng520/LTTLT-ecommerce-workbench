@@ -102,7 +102,7 @@ query('template','下载业务导入模板','下载运营或资金流水CSV列�
 query('backups','查看一致性备份','读取已存在的本机备份名称、创建时间与用途，不提供任意路径访问。');
 query('backup-verify','验证备份完整性','核验已登记备份中数据库与原件摘要，不恢复、不覆盖正式账本。',object({name:backupName},['name']));
 query('rates','查看已保存汇率','读取账本保留的日期、币种、官方参考汇率及原始来源摘要。');
-query('skill','读取云仓运费操作指引','读取随销售台发布的云仓运费导入技能及支持范围，不触发下载或入账。');
+query('skill','读取销售台操作技能','读取随销售台发布的月度销售补账或云仓运费导入技能。不指定 id 时返回云仓运费技能。',object({id:enumeration(['cainiao-freight-import','monthly-sales-reconciliation'],'要读取的技能')}));
 query('cainiao-status','查看菜鸟连接状态','查询菜鸟云仓连接及可用账户状态，不确认平台结算。');
 query('cainiao-jobs','查看菜鸟账单任务','查询已启动的云仓逐月账单下载任务及实际执行状态。');
 query('cainiao-job','查看菜鸟任务详情','按真实jobId读取单次下载任务的进度和错误信息。',object({jobId:id},['jobId']));

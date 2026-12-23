@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import http from 'node:http';
 import {createHash,randomUUID} from 'node:crypto';
 import JSZip from 'jszip';
 import {createApp} from '../server.mjs';
@@ -10,6 +11,7 @@ import {signWorkbenchActor} from '../lib/workbench-actor.mjs';
 import {signAgentApproval,agentDigest,approvalHeaders} from '../lib/agent-approval.mjs';
 import {addLedger,setCoverage} from '../lib/ledger.mjs';
 import {beijing} from '../lib/util.mjs';
+import {matchOperation,normalizeManifest} from '../../../server/gateway/manifest.mjs';
 
 async function setup(t,appOptions={}){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sales-agent-remaining-')),{app,store,cainiao}=createApp({dataDir:dir,port:0,demo:true,...appOptions}),server=app.listen(0,'127.0.0.1');
@@ -102,4 +104,43 @@ test('current-month cutoff reaches the real Cainiao domain through signed HTTP a
   assert.equal(response.status,409,await response.clone().text());const failure=await response.json();assert.equal(failure.code,'CAINIAO_CUTOFF_INVALID');assert.match(failure.error,/北京时间昨天/);
  }
  assert.equal(f.store.get('SELECT COUNT(*) n FROM sales_cainiao_jobs').n,0);
+});
+
+test('monthly sales skill is available from the agent query and sales download', async t => {
+ const f=await setup(t), result=await f.query('skill',{id:'monthly-sales-reconciliation'},{actor:'employee',role:'editor'});
+ assert.equal(result.id,'monthly-sales-reconciliation');
+ assert.equal(result.available,true);
+
+ const appUrl=new URL((await f.call('binding')).url).origin;
+ const page=pathname=>new Promise((resolve,reject)=>{
+  // The fixture configures port 0 and needs that host value for normal UI routes.
+  http.get(appUrl+pathname,{headers:{host:'127.0.0.1:0'}},async response=>{
+   try{
+    const chunks=[];
+    for await(const chunk of response)chunks.push(chunk);
+    resolve({status:response.statusCode,body:Buffer.concat(chunks)});
+   }catch(error){reject(error);}
+  }).on('error',reject);
+ });
+ const script=await page('/app.js');
+ assert.equal(script.status,200,script.body.toString());
+ assert.match(script.body.toString(),/monthly-sales-reconciliation\.zip/);
+ const zipPath='/skills/monthly-sales-reconciliation.zip';
+ const manifest=normalizeManifest('sales',JSON.parse(fs.readFileSync(new URL('../workbench-manifest.json',import.meta.url),'utf8')));
+ assert.equal(matchOperation(manifest,'GET',zipPath)?.operation.remote,true);
+ const response=await page(zipPath);
+ assert.equal(response.status,200,response.body.toString());
+ const zip=await JSZip.loadAsync(response.body);
+ const files=Object.values(zip.files).filter(file=>!file.dir);
+ const root='monthly-sales-reconciliation/';
+ assert.deepEqual(files.map(file=>file.name).sort(),[
+  root+'SKILL.md',root+'agents/openai.yaml',root+'references/erp.md',root+'references/sources.md'
+ ]);
+ assert.deepEqual(result.files.map(file=>root+file.name).sort(),files.map(file=>file.name).sort());
+ for(const {name,text} of result.files){
+  const packaged=await zip.file(root+name).async('string');
+  assert.equal(packaged,text.replace(/\r\n/g,'\n'),name);
+ }
+ const rejected=await f.call('query?'+new URLSearchParams({capabilityId:'sales.skill',taskId:'remaining-business-task',input:JSON.stringify({id:'unknown'})}));
+ assert.equal(rejected.status,400);
 });

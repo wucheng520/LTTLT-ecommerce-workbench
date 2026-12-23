@@ -17,6 +17,9 @@ import {listBackups,verifyBackup,restoreBackup,makeBackup} from './backup.mjs';i
 
 export function authorizeSalesAgent(actor){if(!actor?.id)throw fail('请先使用真实登录身份',403,'AGENT_ACTOR_REQUIRED');}
 const request=ctx=>({headers:{},workbenchActor:ctx.actor});
+function readSkillFiles(id,names){
+ return names.map(name=>({name,text:fs.readFileSync(new URL('../public/skills/'+id+'/'+name,import.meta.url),'utf8')}));
+}
 function file(value,{max=50*1024*1024,extensions=/\.(csv|tsv|xlsx|zip|png|jpg|jpeg|webp|pdf|xls)$/i}={}){if(!value||typeof value.filename!=='string'||!extensions.test(value.filename)||typeof value.dataBase64!=='string'||!/^[A-Za-z0-9+/]*={0,2}$/.test(value.dataBase64))throw fail('请提供已上传的有效业务原件');const buffer=Buffer.from(value.dataBase64,'base64');if(!buffer.length||buffer.length>max||hash(buffer)!==value.sha256)throw fail('原件大小或 SHA-256 不符');return {buffer,originalname:path.basename(value.filename)};}
 const safeInput=value=>{if(Array.isArray(value))return value.map(safeInput);if(!value||typeof value!=='object')return value;return Object.fromEntries(Object.entries(value).filter(([k])=>k!=='dataBase64').map(([k,v])=>[k,safeInput(v)]));};
 
@@ -37,7 +40,13 @@ export function createSalesAgentActions({store:s,personnel,cainiao,domainPeople=
   'freight-report':i=>freightReport(s,i),'freight-records':i=>freightList(s,i),'freight-record':i=>freightRecord(s,i.id),'freight-attachment':i=>{const a=freightAttachment(s,i.id);return {filename:a.filename,mime:a.mime,bytes:fs.readFileSync(a.absolute)};},'freight-export':async i=>({filename:'freight.xlsx',bytes:Buffer.from(await exportFreight(s,i))}),
   'close-preview':i=>closePreview(s,month(i.month)),'close-history':()=>s.all('SELECT id,month,action,reason,created_at FROM month_history ORDER BY created_at DESC LIMIT 100'),audit:()=>s.all('SELECT * FROM audit ORDER BY id DESC LIMIT 200'),jobs:()=>s.all('SELECT * FROM jobs ORDER BY created_at DESC LIMIT 100'),'job-report':i=>{const r=s.get('SELECT detail,period FROM jobs WHERE id=?',i.id),name=r&&JSON.parse(r.detail).file;if(!name)throw fail('报告尚未生成',404);return rawFile(path.join('reports',path.basename(name)),'sales-'+r.period+'.xlsx');},'report-history':()=>s.all('SELECT * FROM report_history ORDER BY created_at DESC'),
   export:async i=>({filename:'sales-'+i.period+'.xlsx',bytes:Buffer.from(await exportWorkbook(s,i))}),template:i=>{if(!FIELDS[i.type])throw fail('模板类型无效');return {filename:i.type+'-template.csv',mime:'text/csv',bytes:Buffer.from('\ufeff'+Object.keys(FIELDS[i.type]).join(',')+'\r\n')};},backups:()=>listBackups(s).map(({name,created_at,reason})=>({name,created_at,reason})),'backup-verify':i=>verifyBackup(s,i.name),rates:()=>s.all('SELECT * FROM rates ORDER BY date,currency'),
-  skill:()=>({id:'cainiao-freight-import',available:true,files:['SKILL.md','references/browser.md','references/import.md'].map(name=>({name,text:fs.readFileSync(new URL('../public/skills/cainiao-freight-import/'+name,import.meta.url),'utf8')})),platforms:[{id:'warehouse',available:true},{id:'merchant',available:false},{id:'sf',available:false}]})
+  skill:({id='cainiao-freight-import'})=>{
+   if(id==='monthly-sales-reconciliation'){
+    return {id,available:true,files:readSkillFiles(id,['SKILL.md','references/sources.md','references/erp.md','agents/openai.yaml'])};
+   }
+   if(id!=='cainiao-freight-import')throw fail('未知的销售台技能',400);
+   return {id,available:true,files:readSkillFiles(id,['SKILL.md','references/browser.md','references/import.md']),platforms:[{id:'warehouse',available:true},{id:'merchant',available:false},{id:'sf',available:false}]};
+  }
  };
  async function perform(t,name,i,c){
   const p=pFor(t),q=request(c);

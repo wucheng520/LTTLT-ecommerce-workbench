@@ -1,0 +1,6 @@
+interface:
+  display_name: "销售台月度补账"
+  short_description: "按店铺下载上月官方账单和支付报表，核对查重后补入五成 ERP"
+  default_prompt: "使用 $monthly-sales-reconciliation，按北京时间补齐五成 ERP 上月销售数据，逐月逐店列出原金额、最新金额和新增金额。"
+policy:
+  allow_implicit_invocation: false
