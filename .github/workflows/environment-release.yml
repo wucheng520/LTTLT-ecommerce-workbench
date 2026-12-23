@@ -20,6 +20,11 @@ on:
       - package.json
       - package-lock.json
   workflow_dispatch:
+    inputs:
+      build_trial:
+        description: Also produce an isolated full-native trial FPK
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -69,6 +74,7 @@ jobs:
     with:
       check_scope: full
       build_linux: true
+      build_trial: ${{ github.event_name == 'workflow_dispatch' && inputs.build_trial == true }}
     permissions:
       contents: read
   delivery-gate:
