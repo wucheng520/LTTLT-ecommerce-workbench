@@ -59,6 +59,10 @@ test("real source services run without Electron, proxy UI/API and stop cleanly",
     host: new URL(config.publicOrigin).host,
     cookie: session.headers["set-cookie"].split(";")[0],
   };
+  const storage = await g.app.inject({url:'/api/workbench/v1/storage',headers});
+  assert.deepEqual(storage.json(), {paths:[path.join(dir,'data')]});
+  assert.equal((await g.app.inject({url:'/api/workbench/v1/storage',headers:{host:headers.host}})).statusCode,401);
+  assert.equal((await g.app.inject({url:'/api/workbench/v1/data-versions/summary',headers})).statusCode,404);
   for (const id of ["purchase", "sales", "overview"]) {
     const page = await g.app.inject({ url: `/apps/${id}/`, headers });
     assert.equal(page.statusCode, 200, page.body.slice(0, 300));

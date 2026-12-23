@@ -38,10 +38,18 @@ export async function acceptSource(root, { dataRoot, keepData = false } = {}) {
       fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.cpSync(path.join(dataRoot, id), target, { recursive: true });
     }
+  const unified=dataRoot&&fs.existsSync(path.join(dataRoot,'erp.sqlite'));
+  if(unified){
+    fs.copyFileSync(path.join(dataRoot,'erp.sqlite'),path.join(stateDir,'data','erp.sqlite'));
+    if(fs.existsSync(path.join(dataRoot,'warehouse')))
+      fs.cpSync(path.join(dataRoot,'warehouse'),path.join(stateDir,'data/warehouse'),{recursive:true});
+  }
+  const warehouse=path.join(root,'apps','warehouse');
+  const hasWarehouse=fs.existsSync(path.join(warehouse,'shared-browser.json'));
   if (dataRoot && fs.existsSync(path.join(dataRoot, 'month-admin')))
     fs.cpSync(path.join(dataRoot, 'month-admin'), path.join(stateDir, 'month-admin'), {recursive:true});
   const start = performance.now(),
-    runtime = await createWebRuntime(config, { watch: false });
+    runtime = await createWebRuntime(config, { watch: false,warehouseSource:hasWarehouse?warehouse:null });
   const result = {
     scope: dataRoot ? "isolated-business-copy" : "synthetic-local",
     remoteAcceptance: false,
@@ -111,6 +119,14 @@ export async function acceptSource(root, { dataRoot, keepData = false } = {}) {
         pid: cap.pid,
         sourceRoot: cap.root,
       });
+    }
+    if(hasWarehouse){
+      const page=await runtime.gateway.app.inject({url:'/warehouse/',headers});
+      if(page.statusCode!==200||!page.body.includes('gateway-bootstrap.js'))throw Error('云仓首页不可用');
+      const response=await runtime.gateway.app.inject({url:'/warehouse/api/v1/call/getInventory',method:'POST',
+        headers:{...headers,origin:config.publicOrigin,'x-csrf-token':session.json().csrfToken},payload:{}});
+      if(response.statusCode!==200||!response.json().ok)throw Error('云仓库存查询失败');
+      result.warehouseItems=response.json().value.items.length;
     }
     result.hostRssBytes = process.memoryUsage().rss;
     if (process.platform === "win32") {

@@ -26,19 +26,12 @@ for(const module of ['purchase','sales','overview'])for(const prefix of ['','/ap
  assert.equal(transport.resolve('/apps/purchase/'),prefix+'/apps/purchase/');assert.equal(transport.resolve('/api/workbench/v1/session'),prefix+'/api/workbench/v1/session');if(prefix)assert.equal(transport.resolve(prefix+'/apps/'+module+'/'),prefix+'/apps/'+module+'/');
  await context.window.fetch('/api/orders',{method:'POST'});assert.equal(calls[0].url,prefix+'/api/workbench/v1/session');assert.equal(calls[1].url,prefix+'/apps/'+module+'/api/orders');assert.equal(calls[1].init.headers.get('X-Workbench-CSRF'),'token');
 });
-for(const prefix of ['','/app/wuchengerp','/app/wuchengerptrial'])test(`shell session, hosting and navigation stay under ${prefix||'root'}`,async()=>{
+for(const prefix of ['','/app/wuchengerp','/app/wuchengerptrial'])test(`shell session and navigation stay under ${prefix||'root'}`,async()=>{
  const nodes=new Map(),calls=[];const node=()=>({hidden:false,classList:{toggle(){},add(){}},addEventListener(){},setAttribute(k,v){this[k]=v;},getAttribute(k){return this[k];}});const get=k=>{if(!nodes.has(k))nodes.set(k,node());return nodes.get(k);};
  const context={URL,document:{currentScript:{src:'https://nas.example'+prefix+'/web/shell.js'},hidden:false,querySelector:get,querySelectorAll:()=>[],addEventListener(){}},location:{hash:'#freight'},window:{addEventListener(){}},fetch:async url=>{calls.push(url);return{ok:true,json:async()=>url.endsWith('/session')?{actor:{login:'user',label:'飞牛用户'}}:{enabled:false}};},setTimeout:()=>1,clearTimeout(){},AbortController};
  vm.runInNewContext(fs.readFileSync('server/public/shell.js','utf8'),context);await new Promise(resolve=>setImmediate(resolve));
- assert.equal(calls[0],prefix+'/api/workbench/v1/session');assert.ok(calls.includes(prefix+'/api/workbench/v1/data-versions/summary'));assert.equal(nodes.get('#workspace').src,prefix+'/apps/sales/?workspace=freight#freight?section=center');
+ assert.equal(calls[0],prefix+'/api/workbench/v1/session');assert.equal(calls.length,1);assert.equal(nodes.get('#workspace').src,prefix+'/apps/sales/?workspace=freight#freight?section=center');
 });
-for(const prefix of ['','/app/wuchengerp','/app/wuchengerptrial'])test(`data versions requests retain ${prefix||'root'}`,async()=>{
- const requests=[],nodes=new Map();const get=key=>{if(!nodes.has(key))nodes.set(key,{classList:{toggle(){},remove(){}},addEventListener(){}});return nodes.get(key);};
- const source=fs.readFileSync('server/public/data-versions.js','utf8').replace(/^export /gm,'');
- vm.runInNewContext(source,{location:{pathname:prefix+'/web/data-versions.html'},document:{hidden:false,querySelector:get,addEventListener(){}},window:{addEventListener(){}},URLSearchParams,AbortController,setTimeout:()=>1,clearTimeout(){},fetch:async url=>{requests.push(url);return{ok:true,json:async()=>url.includes('/summary')?{enabled:false}:{items:[],total:0}};}});
- await new Promise(resolve=>setImmediate(resolve));assert.ok(requests.length);assert.ok(requests.every(url=>url.startsWith(prefix+'/api/workbench/v1/data-versions')));
-});
-
 for(const prefix of ['','/app/wuchengerp','/app/wuchengerptrial'])test(`native browser session and websocket retain ${prefix||'root'}`,async()=>{
  const calls=[],nodes=new Map(),get=key=>{if(!nodes.has(key))nodes.set(key,{});return nodes.get(key);};
  vm.runInNewContext(fs.readFileSync('server/public/native-browser.js','utf8'),{URL,URLSearchParams,document:{currentScript:{src:'https://nas.example'+prefix+'/web/native-browser.js'},querySelector:get,querySelectorAll:()=>[]},location:{search:'?module=overview',origin:'https://nas.example',hostname:'nas.example',port:'',protocol:'https:'},fetch:async url=>{calls.push(url);return{ok:true,json:async()=>({})};}});

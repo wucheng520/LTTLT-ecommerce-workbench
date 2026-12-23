@@ -1,3 +1,4 @@
+import {ledgerFile,scopedDatabase} from '../shared/erp-database.mjs';
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -73,11 +74,11 @@ export function inspectEnvironment(root) {
     for (const id of moduleIds) {
       const dir = registry[id]?.dataDir;
       if (!dir) continue;
-      const file = path.join(dir, databases[id]);
+      const file = ledgerFile(dir,id);
       const b = path.join(dir, "backups");
       let tables = [];
       if (fs.existsSync(file)) {
-        const db = new DatabaseSync(file, { readOnly: true });
+        const db = scopedDatabase(file,id,{ readOnly: true });
         try {
           tables = db
             .prepare(

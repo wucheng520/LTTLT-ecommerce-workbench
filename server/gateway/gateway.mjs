@@ -211,7 +211,7 @@ export async function createWorkbenchGateway(options={}) {
     reply.setCookie(identity.cookie,token,{secure:identity.secure,httpOnly:true,sameSite:'strict',path:identity.publicPrefix||'/',maxAge:Math.floor((session.expires_at-Date.now())/1000)}).header('cache-control','no-store');
     store.observeIdentity(identity);
     const actor=companyActor({...identity,channel});
-    return {ok:true,protocolVersion:1,serverId:store.serverId,dataSetId:store.dataSetId,actor,sessionId:session.session_id,csrfToken:session.csrf,expiresAt:session.expires_at,modules:await metadata(actor),...(options.nativeBrowserEnabled===true?{nativeBrowser:{enabled:true,shared:options.nativeBrowserShared===true}}:{})};
+    return {ok:true,...(options.warehouseEnabled?{warehouse:true,warehouseMode:options.warehouseEnabled}:{}),protocolVersion:1,serverId:store.serverId,dataSetId:store.dataSetId,actor,sessionId:session.session_id,csrfToken:session.csrf,expiresAt:session.expires_at,modules:await metadata(actor),...(options.nativeBrowserEnabled===true?{nativeBrowser:{enabled:true,shared:options.nativeBrowserShared===true}}:{})};
   });
   app.get(API+'/modules',{preHandler:requireSession},async request=>({ok:true,serverId:store.serverId,dataSetId:store.dataSetId,modules:await metadata(request.workbenchActor)}));
   app.get(API+'/modules/:id/connection',{preHandler:requireSession},async request=>{
@@ -235,7 +235,7 @@ export async function createWorkbenchGateway(options={}) {
   app.route({method:methods,url:API+'/modules/:id/*',handler:(req,reply)=>proxy(req,reply,false)});
   app.route({method:methods,url:'/apps/:id/',handler:(req,reply)=>proxy(req,reply,true)});
   app.route({method:methods,url:'/apps/:id/*',handler:(req,reply)=>proxy(req,reply,true)});
-  const context={publicPrefix:request=>fnosContext(request.raw)?.publicPrefix||'',requireSession,requireAdmin,resolveActor,writeAudit,operationStore:store,storeDir,serverId:store.serverId,dataSetId:store.dataSetId,publicOrigin};
+  const context={sessionCsrf:req=>store.session(req.cookies[identityOf(req).cookie]).csrf,publicPrefix:request=>fnosContext(request.raw)?.publicPrefix||'',requireSession,requireAdmin,resolveActor,writeAudit,operationStore:store,storeDir,serverId:store.serverId,dataSetId:store.dataSetId,publicOrigin};
   if(registerRoutes)await registerRoutes(app,context);
   const fnosListener=createFnosListener(app,fnos);
   app.addHook('onClose',async()=>{try{await fnosListener.stop();}finally{clearInterval(summary);store.close();}});

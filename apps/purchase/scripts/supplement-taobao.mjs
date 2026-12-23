@@ -1,3 +1,4 @@
+import {openOrderImages} from '../lib/order-images.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
@@ -29,6 +30,7 @@ if(process.argv.includes('--commit')){
   if(fs.existsSync(saved))assert.equal(createHash('sha256').update(fs.readFileSync(saved)).digest('hex'),hash);
   else fs.writeFileSync(saved,buffer,{flag:'wx'});
   const result=store.supplementBatch(plan.entries,{filename:path.basename(file),hash,filePath:relative,lineCount:table.rows.length,summary:plan.summary,skipped:plan.skipped});
+  result.imageWarnings=await openOrderImages(store).ingest(result.id);
   const after=store.list(),rawAfter=store.db.prepare('SELECT * FROM orders').all(),matched=new Set(plan.entries.map(e=>e.id));
   assert.deepEqual(after.map(o=>o.id).sort(),before.map(o=>o.id).sort());
   const unchanged=['platform','orderNo','date','supplier','status','amountCents','refundCents','shippingCents','note','items','sourceId','createdAt'];

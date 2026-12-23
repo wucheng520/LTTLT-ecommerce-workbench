@@ -1,0 +1,252 @@
+--- a/package.json
++++ b/package.json
+@@ -49 +48,0 @@
+-    "electron-updater": "^6.8.9",
+@@ -52 +51 @@
+-    "nodemailer": "9.0.3",
++    "nodemailer": "11.1.0",
+@@ -54,3 +53,3 @@
+-    "push-all-in-one": "4.6.0",
+-    "semver": "7.7.2",
+-    "ws": "8.21.0",
++    "push-all-in-one": "4.6.1",
++    "semver": "7.8.6",
++    "ws": "8.23.4",
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -19 +18,0 @@
+-        "electron-updater": "^6.8.9",
+@@ -22 +21 @@
+-        "nodemailer": "9.0.3",
++        "nodemailer": "11.1.0",
+@@ -24,3 +23,3 @@
+-        "push-all-in-one": "4.6.0",
+-        "semver": "7.7.2",
+-        "ws": "8.21.0",
++        "push-all-in-one": "4.6.1",
++        "semver": "7.8.6",
++        "ws": "8.23.4",
+@@ -448,3 +447,3 @@
+-      "version": "4.2.1",
+-      "resolved": "https://registry.npmjs.org/fast-uri/-/fast-uri-4.2.1.tgz",
+-      "integrity": "sha512-TmHQgewjHtMq1E5QKA0tOE0yeYGQs25KZC/ziJpubRtWI15W92e6vPFydWOeZBVROSHBYw/QhD9d5OefdD6LDg==",
++      "version": "4.2.4",
++      "resolved": "https://registry.npmjs.org/fast-uri/-/fast-uri-4.2.4.tgz",
++      "integrity": "sha512-ARrctoImibWG27hlPe0Gc93d6HwZBYipqd9QhnXyYzS101vKmqx2J/1R8kzhnnYTph0umtJqu9rqIuYtVDaAOg==",
+@@ -694,3 +693,3 @@
+-      "version": "14.0.4",
+-      "resolved": "https://registry.npmjs.org/glob/-/glob-14.0.4.tgz",
+-      "integrity": "sha512-mMiwNKoJZ4HAIRVJxotO6LsNRReA30gQwP9E2/p94tfLv+jygCNpKDjhhSL6OLY6LE371EZm5EAf7RpYuUqlsw==",
++      "version": "14.0.9",
++      "resolved": "https://registry.npmjs.org/glob/-/glob-14.0.9.tgz",
++      "integrity": "sha512-b/6Wnp44YaDWEjgsUduPeOq2X/1/ZvhRpSOwKI5+QpCtLKGpCydMXuQDcmiqFOVosTOoI+g7vXwZrmpz9bU9Lw==",
+@@ -699 +698 @@
+-        "minimatch": "^11.0.5",
++        "minimatch": "^11.0.8",
+@@ -711,3 +710,3 @@
+-      "version": "11.0.7",
+-      "resolved": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.7.tgz",
+-      "integrity": "sha512-Tnk+M9mPjqKDZlUd77eMSjPjhnlBIa1mABOwetMryIshUwi1YmOBdGFfQnHgn4Z8A66eLT8ENzJrxwYmKfqrZg==",
++      "version": "11.0.22",
++      "resolved": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.22.tgz",
++      "integrity": "sha512-1/hfIjxy9W/DwrhEJSixQiEok82IMlLFK8Wsov3AkQrDz4nYD2jkRhSApxw0enJAodDGUf6Z14aS0IFj5f9SxA==",
+@@ -716,2 +715,2 @@
+-        "@isaacs/nonrecursive-glob-match": "^1.1.0",
+-        "brace-expansion": "^5.0.12"
++        "@isaacs/nonrecursive-glob-match": "^1.1.10",
++        "brace-expansion": "^5.1.6"
+@@ -753,3 +752,3 @@
+-      "version": "1.1.0",
+-      "resolved": "https://registry.npmjs.org/@isaacs/nonrecursive-glob-match/-/nonrecursive-glob-match-1.1.0.tgz",
+-      "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw==",
++      "version": "1.1.10",
++      "resolved": "https://registry.npmjs.org/@isaacs/nonrecursive-glob-match/-/nonrecursive-glob-match-1.1.10.tgz",
++      "integrity": "sha512-pQMvZGBgtTvvolXXMI9LP5wlvBWgSXYV9tsjn46E7oh6+LSm+xKCLwBEGblk6XUlyjcbKd1m4khoIwaiMCXs+w==",
+@@ -2235,0 +2235 @@
++      "dev": true,
+@@ -2347,6 +2347,6 @@
+-      "version": "1.20.0",
+-      "resolved": "https://registry.npmjs.org/axios/-/axios-1.20.0.tgz",
+-      "integrity": "sha512-r8aOh8j9cGKpgQAqpzrUHnSIc6a59Y3Xf/cv8sy1DrHCkZHzQGEuoq1tARk6qSyDdtQGSDgpb9kFlruzPvrgwg==",
+-      "license": "MIT",
+-      "dependencies": {
+-        "follow-redirects": "^1.16.0",
++      "version": "1.23.0",
++      "resolved": "https://registry.npmjs.org/axios/-/axios-1.23.0.tgz",
++      "integrity": "sha512-S/cGPf+AbgUwF3JU0/oGMEcYCKIcO7srHhHN+Y72g1cP/3pk/S0a7jF8plEXjc+d4QxmTshmK3m7tvSYnEYuCQ==",
++      "license": "MIT",
++      "dependencies": {
++        "follow-redirects": "^1.16.2",
+@@ -2354,2 +2354 @@
+-        "https-proxy-agent": "^5.0.1",
+-        "proxy-from-env": "^2.1.0"
++        "https-proxy-agent": "^5.0.1"
+@@ -2446,3 +2445,3 @@
+-      "version": "5.0.12",
+-      "resolved": "https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.0.12.tgz",
+-      "integrity": "sha512-YovQ3rzhaLMIrDjNDMkNS01tea93qhEhG5xy8f6+R0l+dw3Ki+5sCoIoI942iuLZTHWogWktgwVDhU09iNEimQ==",
++      "version": "5.1.6",
++      "resolved": "https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.1.6.tgz",
++      "integrity": "sha512-5lEFQ+l0ycwynRkc7f9Cny32Pe2tmBvE2G7qtlXR+bFo270j9N0v5pUDuJQDzbzFPwVjEEijs70FMeAnv4bsSw==",
+@@ -2493,0 +2493 @@
++      "dev": true,
+@@ -3444,28 +3443,0 @@
+-      }
+-    },
+-    "node_modules/electron-updater": {
+-      "version": "6.8.9",
+-      "resolved": "https://registry.npmjs.org/electron-updater/-/electron-updater-6.8.9.tgz",
+-      "integrity": "sha512-ZhVxM9iGONUpZGI1FxdMRgJjUFXi7AYGVa5PwKlO1tV1/4zDxQmfKpXOHVztKrd6L9rLcFjERvi1Mf2vxyTkig==",
+-      "license": "MIT",
+-      "dependencies": {
+-        "builder-util-runtime": "9.7.0",
+-        "fs-extra": "^10.1.0",
+-        "js-yaml": "^4.1.0",
+-        "lazy-val": "^1.0.5",
+-        "lodash.escaperegexp": "^4.1.2",
+-        "lodash.isequal": "^4.5.0",
+-        "semver": "~7.7.3",
+-        "tiny-typed-emitter": "^2.1.0"
+-      }
+-    },
+-    "node_modules/electron-updater/node_modules/semver": {
+-      "version": "7.7.4",
+-      "resolved": "https://registry.npmjs.org/semver/-/semver-7.7.4.tgz",
+-      "integrity": "sha512-vFKC2IEtQnVhpT78h1Yp8wzwrf8CM+MzKMHGJZfBtzhZNycRFnXsHk6E5TxIkkMsgNS7mdX3AGB7x2QM2di4lA==",
+-      "license": "ISC",
+-      "bin": {
+-        "semver": "bin/semver.js"
+-      },
+-      "engines": {
+-        "node": ">=10"
+@@ -3878,3 +3850,3 @@
+-      "version": "4.2.1",
+-      "resolved": "https://registry.npmjs.org/fast-uri/-/fast-uri-4.2.1.tgz",
+-      "integrity": "sha512-TmHQgewjHtMq1E5QKA0tOE0yeYGQs25KZC/ziJpubRtWI15W92e6vPFydWOeZBVROSHBYw/QhD9d5OefdD6LDg==",
++      "version": "4.2.4",
++      "resolved": "https://registry.npmjs.org/fast-uri/-/fast-uri-4.2.4.tgz",
++      "integrity": "sha512-ARrctoImibWG27hlPe0Gc93d6HwZBYipqd9QhnXyYzS101vKmqx2J/1R8kzhnnYTph0umtJqu9rqIuYtVDaAOg==",
+@@ -3903,3 +3875,3 @@
+-      "version": "3.1.8",
+-      "resolved": "https://registry.npmjs.org/fast-uri/-/fast-uri-3.1.8.tgz",
+-      "integrity": "sha512-GZMtZUTNRpOVIECoXwLNZS5xUGE+mVNbTB8h/7Rwh2TFWcBQiPzTgyZi05BF9UMZKkLJv8XBRJTlU7zg8+ZfMg==",
++      "version": "3.1.9",
++      "resolved": "https://registry.npmjs.org/fast-uri/-/fast-uri-3.1.9.tgz",
++      "integrity": "sha512-hS/0Wt3Ya043oKXs0sIxrMpKQITXhMLIrVAKKXi4gozGC9v7YRWVnXIZzjNPTO02M9BdxLCWqK1yRXgNziVyJQ==",
+@@ -4072,3 +4044,3 @@
+-      "version": "1.16.1",
+-      "resolved": "https://registry.npmjs.org/follow-redirects/-/follow-redirects-1.16.1.tgz",
+-      "integrity": "sha512-FNvFGzoMLWmE6Yj9spb/zjd7yiNCHiAW9/Tg9CXrQ8wuu32HtlJOwWO11OJafl5FfY3DxTdQ0vj42zU1kvv5jg==",
++      "version": "1.16.3",
++      "resolved": "https://registry.npmjs.org/follow-redirects/-/follow-redirects-1.16.3.tgz",
++      "integrity": "sha512-toOSoqN6d51Wjf1aOFJYcoVv1aND9rj/CwjLU0Vz40oDuSpWDayCeKe4JpL5NL0WdFvoOOCI3BRo69HahjbR1A==",
+@@ -4132,0 +4105 @@
++      "dev": true,
+@@ -4380,0 +4354 @@
++      "dev": true,
+@@ -4786,3 +4760,3 @@
+-      "version": "10.7.2",
+-      "resolved": "https://registry.npmjs.org/ip-address/-/ip-address-10.7.2.tgz",
+-      "integrity": "sha512-7H/2gFSIitxc0hG3nOI1glS8QLo/EHBFFLk8vEUjXY/xu0AdL8jZ9U1IzO2PUm0d2D/ofQcAifb0g6OBkt8U7w==",
++      "version": "10.7.8",
++      "resolved": "https://registry.npmjs.org/ip-address/-/ip-address-10.7.8.tgz",
++      "integrity": "sha512-+8FnKCMojco38ZaIPeXH3tuGvPugGeu9qn3047/yst8m7wfd4B9H4rXTi9rD3hRTIQqYEj8EAea0MpBHR0m6Lg==",
+@@ -4961,0 +4936 @@
++      "dev": true,
+@@ -5036,0 +5012 @@
++      "dev": true,
+@@ -5058,0 +5035 @@
++      "dev": true,
+@@ -5391,13 +5367,0 @@
+-    "node_modules/lodash.escaperegexp": {
+-      "version": "4.1.2",
+-      "resolved": "https://registry.npmjs.org/lodash.escaperegexp/-/lodash.escaperegexp-4.1.2.tgz",
+-      "integrity": "sha512-TM9YBvyC84ZxE3rgfefxUWiQKLilstD6k7PTGt6wfbtXF8ixIJLOL3VYyV/z+ZiPLsVxAsKAFVwWlWeb2Y8Yyw==",
+-      "license": "MIT"
+-    },
+-    "node_modules/lodash.isequal": {
+-      "version": "4.5.0",
+-      "resolved": "https://registry.npmjs.org/lodash.isequal/-/lodash.isequal-4.5.0.tgz",
+-      "integrity": "sha512-pDo3lu8Jhfjqls6GkMgpahsF9kCyayhgykjyLMNFTKWrpVdAQtYyB4muAMWozBB4ig/dtWAmsMxLEI8wuz+DYQ==",
+-      "deprecated": "This package is deprecated. Use require('node:util').isDeepStrictEqual instead.",
+-      "license": "MIT"
+-    },
+@@ -5719,3 +5683,3 @@
+-      "version": "9.0.3",
+-      "resolved": "https://registry.npmjs.org/nodemailer/-/nodemailer-9.0.3.tgz",
+-      "integrity": "sha512-n+YP+NKwR5zRWa60k3GiQ6Q3B4KXCoAw40dAKeCtYn020iNN74aWK2liXIC3ZEATeGql7we3tE3t8QwhY0eskw==",
++      "version": "11.1.0",
++      "resolved": "https://registry.npmjs.org/nodemailer/-/nodemailer-11.1.0.tgz",
++      "integrity": "sha512-Bg69Z1Pb+k6fYoeoyJsNLmRWflW+sINpDq8+Ad5QDyEOT32qk/NpH6elDIqkrcEe7PHLrlRN+RJZp6z0nDFN0w==",
+@@ -5724 +5688 @@
+-        "node": ">=6.0.0"
++        "node": ">=20.0.0"
+@@ -6307,9 +6270,0 @@
+-    "node_modules/proxy-from-env": {
+-      "version": "2.1.0",
+-      "resolved": "https://registry.npmmirror.com/proxy-from-env/-/proxy-from-env-2.1.0.tgz",
+-      "integrity": "sha512-cJ+oHTW1VAEa8cJslgmUZrc+sjRKgAKl3Zyse6+PV38hZe/V6Z14TbCuXcan9F9ghlz4QrFr2c92TNF82UkYHA==",
+-      "license": "MIT",
+-      "engines": {
+-        "node": ">=10"
+-      }
+-    },
+@@ -6328,3 +6283,3 @@
+-      "version": "4.6.0",
+-      "resolved": "https://registry.npmjs.org/push-all-in-one/-/push-all-in-one-4.6.0.tgz",
+-      "integrity": "sha512-TzYkQ+TklBkAfaHV0Lxcw6lIOKJazJzJfCAgeXj9uFcwhsubAJKKXmrXgCuE2SHRAGt3eBXRfps1DP9TVFJTaw==",
++      "version": "4.6.1",
++      "resolved": "https://registry.npmjs.org/push-all-in-one/-/push-all-in-one-4.6.1.tgz",
++      "integrity": "sha512-zFK+ptjgWT+4g0ab/xSiU3m6x80DwUC1HfvgXdIxzXZlBnMBr5kMsLIWrlQvAbDjAQNutNFlNF04Mdg3cY9UsA==",
+@@ -6337 +6292 @@
+-        "nodemailer": "^9.0.3",
++        "nodemailer": "^10.0.6",
+@@ -6364,0 +6320,9 @@
++      }
++    },
++    "node_modules/push-all-in-one/node_modules/nodemailer": {
++      "version": "10.6.11",
++      "resolved": "https://registry.npmjs.org/nodemailer/-/nodemailer-10.6.11.tgz",
++      "integrity": "sha512-Y5u2wkYQx/PmCG7UdN35eBSbp6SZV4fk59TRmgSWtqDFgoSZyOJI1tbCeCmyTUQGq/tmlS4Wl2an/reKg/g71Q==",
++      "license": "MIT-0",
++      "engines": {
++        "node": ">=20.0.0"
+@@ -6772,0 +6737 @@
++      "dev": true,
+@@ -6802,3 +6767,3 @@
+-      "version": "7.7.2",
+-      "resolved": "https://registry.npmjs.org/semver/-/semver-7.7.2.tgz",
+-      "integrity": "sha512-RF0Fw+rO5AMf9MAyaRXI4AV0Ulj5lMHqVxxdSgiVbixSCXoEmmX/jk0CuJw4+3SqroYO9VoUh+HcuJivvtJemA==",
++      "version": "7.8.6",
++      "resolved": "https://registry.npmjs.org/semver/-/semver-7.8.6.tgz",
++      "integrity": "sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==",
+@@ -7432,6 +7396,0 @@
+-    "node_modules/tiny-typed-emitter": {
+-      "version": "2.1.0",
+-      "resolved": "https://registry.npmjs.org/tiny-typed-emitter/-/tiny-typed-emitter-2.1.0.tgz",
+-      "integrity": "sha512-qVtvMxeXbVej0cQWKqVSSAHmKZEHAvxdF8HEUBFWts8h+xEo5m/lEiPakuyZ3BnCBjOD8i24kzNOiOLLgsSxhA==",
+-      "license": "MIT"
+-    },
+@@ -7607,3 +7566,3 @@
+-      "version": "7.30.0",
+-      "resolved": "https://registry.npmjs.org/undici/-/undici-7.30.0.tgz",
+-      "integrity": "sha512-dkrQXeHSaoamnItlYbmzG0wFYrM0ZwDxCIg0A7aKjTyyhh9svRzCNFEzV+Vm05/yehjCzjDZ31KXfGEjYSztDQ==",
++      "version": "7.30.5",
++      "resolved": "https://registry.npmjs.org/undici/-/undici-7.30.5.tgz",
++      "integrity": "sha512-i3Q7zyqV+qOwVSWUtILr0mXTQt0oUevFobbyCKiQ2MZKgYufbel4+RtdTcfvFt89g0kIaLkTzuYsNZNrUNnwHA==",
+@@ -7625,0 +7585 @@
++      "dev": true,
+@@ -7911,3 +7871,3 @@
+-      "version": "8.21.0",
+-      "resolved": "https://registry.npmjs.org/ws/-/ws-8.21.0.tgz",
+-      "integrity": "sha512-Vsp28b7DRcimFQvrqu2Wek3z1iYxDCWqHYB8Qsnk/S4RfaCQzPGPyBNuVjJV3cd6UiKtUtp6sNM77gWvzcCH+g==",
++      "version": "8.23.4",
++      "resolved": "https://registry.npmjs.org/ws/-/ws-8.23.4.tgz",
++      "integrity": "sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==",
+@@ -8084,3 +8044,3 @@
+-      "version": "4.6.5",
+-      "resolved": "https://registry.npmjs.org/zod/-/zod-4.6.5.tgz",
+-      "integrity": "sha512-v5l/aFXZQeai4awLbOpSoHecE9UiMrnfx75tEXLjNonXVARxQ5mOeipTjROUchszUNCqnE+hqAMujRsRHsut2Q==",
++      "version": "4.6.7",
++      "resolved": "https://registry.npmjs.org/zod/-/zod-4.6.7.tgz",
++      "integrity": "sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==",

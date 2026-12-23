@@ -37,7 +37,7 @@ export async function renderFundsOverview(ctx){
  const metric=(label,value,note)=>`<div class="overview-kpi"><span>${label}</span><strong>${money(value)}</strong><small>${note}</small></div>`;
  const detailValue=value=>active.length?money(value):'—';
  const missing=boot.shops.filter(s=>!datasets.some(d=>d.shop.id===s.id&&d.funds.income!=null)&&(state.shop==='all'||s.id===state.shop));
- $('#content').innerHTML=`<div class="funds-overview"><div class="overview-intro"><div><h2>经营资金总览 <span class="status-badge">淘宝 / 拼多多官方账单</span></h2><p>按账务发生日期统计 · ${esc(period)} · ${active.length} 家店铺有数据 · 全部金额单位：元</p></div><a class="button" href="#reconciliation?${new URLSearchParams({shop_id:state.shop,year})}">月汇总与原始明细 ↗</a></div><div class="overview-notice">按已取得账单统计。淘宝目前仅含交易货款和退款，尚缺费用及账户流水；拼多多含账户动账。交易入账不等于支付销售额，账单净变动不等于利润。${datasets.some(d=>!d.covered)?' <strong>所选范围有数据缺口，显示已取得的部分。</strong>':''}</div><div class="overview-kpis">
+ $('#content').innerHTML=`<div class="funds-overview"><div class="overview-intro"><div><h2>经营资金总览 <span class="status-badge">淘宝 / 拼多多官方账单</span></h2><p>按账务发生日期统计 · ${esc(period)} · ${active.length} 家店铺有数据 · 全部金额单位：元</p></div><a class="button" href="#reconciliation?${new URLSearchParams({shop_id:state.shop,year})}">月汇总与原始明细 ↗</a></div><details class="overview-notice"><summary>统计口径</summary>按已取得账单统计。淘宝目前仅含交易货款和退款，尚缺费用及账户流水；拼多多含账户动账。交易入账不等于支付销售额，账单净变动不等于利润。</details>${datasets.some(d=>!d.covered)?' <strong>所选范围有数据缺口，显示已取得的部分。</strong>':''}<div class="overview-kpis">
 ${metric('总利润',null,'待补齐：销售商品成本、运费、工资、税费及其他费用')}
 ${metric('已知经营结余 · 非利润',active.length?breakdown.surplus:null,'已排除提现及划转；淘宝费用、商品成本等尚未扣齐')}
 ${metric('退款合计',active.length?refund:null,'含订单退款、优惠券退回；已从经营结余扣除')}

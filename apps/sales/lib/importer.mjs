@@ -1,9 +1,9 @@
-import {resolveStoredFile} from '../../../shared/stored-file.mjs';
 import ExcelJS from 'exceljs';
 import {parse} from 'csv-parse/sync';
-import {writeFileSync,readFileSync,existsSync} from 'node:fs';
+import {writeFileSync,existsSync,readFileSync} from 'node:fs';
 import path from 'node:path';
 import {id,hash,now,month,bounds,fail,serial} from './util.mjs';
+import {resolveStoredFile} from '../../../shared/stored-file.mjs';
 import {normalizeLedger,normalizeOperation,insertObject,validateShop,validateManualRelation} from './ledger.mjs';
 
 export const FIELDS={
@@ -37,14 +37,26 @@ export async function stageImport(s,buffer,filename,ctx) {
   if(!existsSync(full))writeFileSync(full,buffer,{flag:'wx'});
   const importId=id(),context={...ctx,sheet:table.sheet,header_row:Number(ctx.header_row||1)};
   const meta={headers:table.headers,sheets:table.sheets,sample:table.rows.slice(0,5),total:table.rows.length,mapping:detectMapping(table.headers,ctx.dataset)};
+  return s.transaction(()=>{
   s.run('INSERT INTO imports VALUES(?,?,?,?,?,?,?,?,?,?)',importId,ctx.shop_id,ctx.dataset,path.basename(filename),digest,original_path,now(),'staged',serial(context),serial(meta));
+  s.run('INSERT INTO sales_import_stage(import_id,headers,rows_json) VALUES(?,?,?)',importId,serial(table.headers),serial(table.rows));
   s.audit('import.stage',importId,{shop:ctx.shop_id,month:ctx.month,sha256:digest,rows:table.rows.length});
   return {id:importId,...meta};
+  });
 }
 export async function previewImport(s,importId,options) {
   const batch=s.get('SELECT * FROM imports WHERE id=?',importId);if(!batch||batch.status==='committed')throw fail('导入批次不存在或已提交');
   const ctx={...JSON.parse(batch.context_json),source:options.source,definition:options.definition,compatible:options.compatible,default_kind:options.default_kind,default_currency:options.default_currency||'CNY'};
-  const table=await readTable(readFileSync(resolveStoredFile(s.dir,batch.original_path,{folders:['originals']}).file),batch.filename,ctx.sheet,ctx.header_row);
+  const staged=s.get('SELECT headers,rows_json FROM sales_import_stage WHERE import_id=?',importId);
+  let table;
+  if(staged)table={headers:JSON.parse(staged.headers),rows:JSON.parse(staged.rows_json)};
+  else{
+    if(!['staged','previewed','pending_locked'].includes(batch.status))throw fail('该批次没有待预览数据，请重新上传表格');
+    const {file}=resolveStoredFile(s.dir,batch.original_path,{folders:['originals']});
+    const original=readFileSync(file);
+    if(hash(original)!==batch.sha256)throw fail('原件摘要已变化，请重新上传表格');
+    table=await readTable(original,batch.filename,ctx.sheet,ctx.header_row);
+  }
   const mapping=options.mapping||{},records=[],errors=[],duplicates=[],conflicts=[],seen=new Map();const [start,end]=bounds(ctx.month);
   for(const [i,row]of table.rows.entries()) {
     try {
@@ -63,7 +75,8 @@ export async function previewImport(s,importId,options) {
   }
   const locked=!!s.get('SELECT 1 FROM month_locks WHERE month=?',ctx.month);
   const preview={mapping,records,errors,duplicates,conflicts,locked,context:ctx,summary:{total:table.rows.length,valid:records.length,duplicates:duplicates.length,conflicts:conflicts.length,errors:errors.length},revision:hash(records)};
-  s.run('UPDATE imports SET status=?,context_json=?,preview_json=? WHERE id=?',locked?'pending_locked':'previewed',serial(ctx),serial(preview),importId);
+  const update=s.run("UPDATE imports SET status=?,context_json=?,preview_json=? WHERE id=? AND status IN ('staged','previewed','pending_locked')",locked?'pending_locked':'previewed',serial(ctx),serial(preview),importId);
+  if(!update.changes)throw fail('导入批次状态已变化，请重新打开导入任务',409);
   return {...preview,records:records.slice(0,200),revision:preview.revision};
 }
 export function commitImport(s,importId,expectedRevision) {
@@ -82,6 +95,7 @@ export function commitImport(s,importId,expectedRevision) {
     }
     const datasets=batch.dataset==='operations'?['operations']:[...new Set(p.records.map(r=>r.kind).filter(k=>['settlement','receipt','expense'].includes(k)))];
     for(const dataset of datasets)s.run('INSERT INTO coverage VALUES(?,?,?,?,?,?) ON CONFLICT(shop_id,month,dataset) DO UPDATE SET status=\'partial\',evidence=excluded.evidence,updated_at=excluded.updated_at',batch.shop_id,p.context.month,dataset,'partial','已导入，尚未与官方月汇总核对',now());
+    s.run('DELETE FROM sales_import_stage WHERE import_id=?',importId);
     s.run('UPDATE imports SET status=? WHERE id=?','committed',importId);s.audit('import.commit',importId,{added,skipped,revision:p.revision});return {added,skipped};
   });
 }

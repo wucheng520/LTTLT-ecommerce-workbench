@@ -27,7 +27,7 @@ export function createFreightUI(ctx) {
     const card=(label,summary,c,note)=>`<button type="button" class="overview-kpi freight-kpi ${channel===c?'is-selected':''}" data-freight-filter="${c}" aria-label="查看${label}明细"><span>${label}</span><strong class="${summary.total==null?'no-data':''}">${amount(summary.total)}</strong><small>${note}</small></button>`;
     $('#content').innerHTML=`<div class="freight-dashboard funds-overview" data-freight-ui>
       <div class="overview-intro"><div><h2>发货费用看板</h2><p>${esc(state.period)} · 仅统计已登记费用 · 金额单位：元</p></div><div class="actions"><span class="freight-indicator">共用费用单独核算</span><button type="button" class="button primary" id="warehouse-import-assistant">开始导入运费</button></div></div>
-      <div class="overview-notice">${state.shop==='all'?'云仓与共用顺丰单独列示，不分摊到店铺。':state.shop==='shared'?'当前仅展示多店共用的云仓与顺丰费用。':'当前仅统计该店直接归属的费用，共用云仓及共用顺丰未分摊。'} 本台账独立统计，未参与资金对账扣费。</div>
+      <details class="overview-notice"><summary>统计口径</summary>按费用所属期间统计，月汇总不分摊到每天。${state.shop==='all'?'云仓与共用顺丰单独列示，不分摊到店铺。':state.shop==='shared'?'当前仅展示多店共用的云仓与顺丰费用。':'当前仅统计该店直接归属的费用，共用云仓及共用顺丰未分摊。'} 本台账独立统计，未参与资金对账扣费。</details>
       ${r.legacy_months.length?`<p class="notice warning">${esc(r.legacy_months.join('、'))} 的锁定快照当时未记录运费。</p>`:''}
       ${r.monthly_unallocated?.count?`<p class="notice warning">本月另有 ${r.monthly_unallocated.count} 条月汇总，共 ${amount(r.monthly_unallocated.total)}，无法确定每天金额，未计入当前日视图。切换“月”查看合计。</p>`:''}
       <div class="overview-kpis">${card('发货费用合计',r.totals,'all','含快递运费及云仓附加费用')}${card('云仓费用',r.channels.warehouse,'warehouse','多店共用 · 含已填写附加费用')}${card('商家寄件费用',r.channels.merchant,'merchant','各店商家寄件费用')}${card('顺丰费用',r.channels.sf,'sf','包含单店与共用顺丰')}</div>

@@ -279,7 +279,11 @@ export async function main(argv = process.argv.slice(2)) {
   const logFile = config.native?.runtimeDir ? path.join(config.native.runtimeDir, "logs", "web.log") : file
     ? path.join(path.dirname(path.resolve(file)), "logs", "web.log")
     : undefined;
-  const runtime = await createWebRuntime(config, { logLevel, logFile });
+  const embeddedWarehouse = path.join(config.releaseRoot, "apps", "warehouse");
+  const warehouseSource = fs.existsSync(path.join(embeddedWarehouse, "shared-browser.json"))
+    ? embeddedWarehouse
+    : null;
+  const runtime = await createWebRuntime(config, { logLevel, logFile, warehouseSource });
   try {
     await runtime.start();
   } catch (e) {

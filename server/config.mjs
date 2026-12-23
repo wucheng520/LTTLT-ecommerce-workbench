@@ -1,3 +1,4 @@
+import {ledgerFile} from '../shared/erp-database.mjs';
 import { validateFnos } from './gateway/fnos.mjs';
 import fs from "node:fs";
 import path from "node:path";
@@ -103,7 +104,7 @@ export function validateConfig(value) {
       throw Error("开发账本必须位于隔离目录");
     if (
       c.mode === "production" &&
-      !fs.existsSync(path.join(m.dataDir, databases[id]))
+      !fs.existsSync(ledgerFile(m.dataDir,id))
     )
       throw Error(id + " 原账本不存在，已阻止创建空账本");
     ports.push(m.port);
@@ -130,20 +131,7 @@ export function validateConfig(value) {
       ))
   )
     throw Error("正式服务必须绑定独立版本目录 releaseRoot");
-  if (c.dataVersion !== undefined) {
-    const v=c.dataVersion;
-    if(!v||typeof v!=='object'||typeof v.enabled!=='boolean')throw Error('数据版本配置无效');
-    if(v.enabled){
-      const within=(child,parent)=>path.resolve(child)===path.resolve(parent)||path.resolve(child).startsWith(path.resolve(parent)+path.sep);
-      if(!absolute(v.dir)||!absolute(v.workspace)||!absolute(v.cmPath)||typeof v.repository!=='string'||!v.repository.includes('@')||/[\r\n]/.test(v.repository))throw Error('数据版本需要完整的独立路径与仓库规格');
-      v.uploadMode??='host';
-      if(!['host','user-agent'].includes(v.uploadMode))throw Error('数据版本上传模式无效');
-      if(v.localHistoryCount!==undefined&&(!Number.isInteger(v.localHistoryCount)||v.localHistoryCount<1||v.localHistoryCount>1000))throw Error('数据版本本地保留数量必须为1至1000');
-      if(c.mode==='development'&&!within(v.dir,c.stateDir))throw Error('开发数据版本必须位于隔离目录');
-      if(!within(v.workspace,v.dir)||path.resolve(v.workspace)===path.resolve(v.dir))throw Error('数据版本工作区必须位于独立版本目录内');
-      if(moduleIds.some(id=>within(v.dir,c.modules[id].dataDir)||within(c.modules[id].dataDir,v.dir)))throw Error('数据版本目录不能包含或位于正式数据目录');
-    }
-  }
+  delete c.dataVersion;
   if(c.native!==undefined){
     const n=c.native;
     if(!n||!absolute(n.dataRoot)||!absolute(n.home)||path.resolve(c.stateDir)!==path.resolve(n.dataRoot,'state')||moduleIds.some(id=>path.resolve(c.modules[id].dataDir)!==path.resolve(n.dataRoot,'data',id)))throw Error('原生持久数据路径不能重定向');

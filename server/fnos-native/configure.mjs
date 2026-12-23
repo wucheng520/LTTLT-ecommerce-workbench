@@ -1,4 +1,4 @@
-import {trustedIdentity,metadataFingerprint,assertNativeUvcsPrepared,markNativeUvcsPending,prepareNativeUvcs,nativeCm,resolveNativeCmPath} from './uvcs-registration.mjs';
+import {ledgerFile,scopedDatabase} from '../../shared/erp-database.mjs';
 import {resolveStoredFile} from '../../shared/stored-file.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -8,7 +8,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {developmentConfig,validateConfig,moduleIds,databases} from '../config.mjs';
 import {createSourceServices} from '../services.mjs';
-import {DATA_VERSION_POLICY,embeddedBusinessFiles,quoteIdentifier as quote} from '../../shared/data-version-policy.mjs';
+import {BUSINESS_FILES,embeddedBusinessFiles,quoteIdentifier as quote} from '../../shared/business-files.mjs';
 
 export const within=(child,parent)=>{if(process.platform==='win32'){child=child.toLowerCase();parent=parent.toLowerCase();}return child===parent||child.startsWith(parent+path.sep);};
 export function physicalPath(value){
@@ -78,15 +78,13 @@ export async function backupNative(sourceRoot,target,{quarantineBrowserLocks=fal
  if(within(target,sourceRoot)||within(sourceRoot,target))throw Error('备份不能位于源目录内部或覆盖源目录');
  if(fs.existsSync(target))throw Error('备份目标已存在');complete(sourceRoot);
  assertStopped(sourceRoot,{allowChromiumLocks:quarantineBrowserLocks});
- const sourceConfig=JSON.parse(fs.readFileSync(configFileAt(sourceRoot),'utf8'));
- const workspaceIdentity=sourceConfig.dataVersion?.enabled?assertNativeUvcsPrepared(sourceConfig).identity:undefined;
  if(quarantineBrowserLocks)quarantineStoppedChromiumLocks(sourceRoot,target);
  assertStopped(sourceRoot);
  const before=tree(sourceRoot),stage=target+'.staging-'+randomUUID();
  try{
   fs.cpSync(sourceRoot,stage,{recursive:true,filter:src=>!fs.lstatSync(src).isSocket()});
   assertStopped(sourceRoot);if(JSON.stringify(before)!==JSON.stringify(tree(sourceRoot)))throw Error('停写备份过程中源目录变化');
-  integrity(stage);await sealStoppedSource(stage,{workspaceIdentity});fs.renameSync(stage,target);
+  integrity(stage);await sealStoppedSource(stage);fs.renameSync(stage,target);
   return {ok:true,target,files:before.length};
  }finally{if(fs.existsSync(stage))fs.rmSync(stage,{recursive:true,force:true});}
 }
@@ -128,16 +126,16 @@ function assertStopped(root,{allowChromiumLocks=false}={}){
 }
 function complete(root){
  configFileAt(root);
- for(const name of ['data','state','data-version'])if(!fs.statSync(path.join(root,name)).isDirectory())throw Error('源副本不完整');
- for(const id of moduleIds)if(!fs.existsSync(path.join(root,'data',id,databases[id])))throw Error(id+' 原账本不存在，已阻止创建空账本');
+ for(const name of ['data','state'])if(!fs.statSync(path.join(root,name)).isDirectory())throw Error('源副本不完整');
+ for(const id of moduleIds)if(!fs.existsSync(ledgerFile(path.join(root,'data',id),id)))throw Error(id+' 原账本不存在，已阻止创建空账本');
 }
 function restoreStagedDatabaseModes(stage){
  // A working SQLite database needs owner-write even when its sealed input was
  // readonly. Never apply this to originals, snapshots, backups or existing DATA.
- const active=[...moduleIds.map(id=>path.join('data',id,databases[id])),
+ const active=['data/erp.sqlite','data/warehouse/workspace/data/erp.sqlite',...moduleIds.map(id=>path.join('data',id,databases[id])),
   'state/gateway/gateway.sqlite','state/gateway/gateway-ownership.sqlite',
   'state/month-admin/month-admin.sqlite','state/native-lifecycle.sqlite',
-  'state/native-ownership.sqlite','data-version/queue.sqlite'];
+  'state/native-ownership.sqlite'];
  for(const relative of active)for(const suffix of ['','-wal','-shm','-journal']){
   const file=physicalPath(path.join(stage,relative+suffix));let before;
   try{before=fs.lstatSync(file);}catch(error){if(error.code==='ENOENT')continue;throw error;}
@@ -156,20 +154,14 @@ function integrity(root){for(const entry of tree(root).filter(e=>e.path.endsWith
  const db=new DatabaseSync(path.join(root,entry.path),{readOnly:true});
  try{if(db.prepare('PRAGMA integrity_check').all().some(row=>Object.values(row)[0]!=='ok'))throw Error('账本完整性校验失败：'+entry.path);}finally{db.close();}
 }}
-export async function sealStoppedSource(sourceRoot,{workspaceIdentity}={}){
+export async function sealStoppedSource(sourceRoot){
  sourceRoot=physicalPath(sourceRoot);complete(sourceRoot);assertStopped(sourceRoot);
- const sourceConfig=JSON.parse(fs.readFileSync(configFileAt(sourceRoot),'utf8')),rebased=rebaseConfig(sourceConfig,sourceRoot,sourceConfig.releaseRoot).config;
- let uvcs;
- if(sourceConfig.dataVersion?.enabled){
-  const identity=trustedIdentity(workspaceIdentity||assertNativeUvcsPrepared(sourceConfig)?.identity,sourceConfig.dataVersion.repository);
-  uvcs={identity,metadataSha256:metadataFingerprint(rebased.dataVersion.workspace)};
- }
  const files=tree(sourceRoot),temporary=fs.mkdtempSync(path.join(os.tmpdir(),'erp-seal-'));
  try{
   // SQLite WAL recovery/checking occurs exclusively on a disposable copy.
   fs.cpSync(sourceRoot,temporary,{recursive:true,filter:src=>!fs.lstatSync(src).isSocket()});integrity(temporary);
   assertStopped(sourceRoot);if(JSON.stringify(files)!==JSON.stringify(tree(sourceRoot)))throw Error('源副本在校验时变化');
-  atomicJson(path.join(sourceRoot,'migration-manifest.json'),{schemaVersion:1,stopped:true,files,...(uvcs?{uvcs}:{})});
+  atomicJson(path.join(sourceRoot,'migration-manifest.json'),{schemaVersion:1,stopped:true,files});
  }finally{fs.rmSync(temporary,{recursive:true,force:true});}
  return path.join(sourceRoot,'migration-manifest.json');
 }
@@ -191,20 +183,20 @@ function remap(value,mappings){
 }
 function rebaseConfig(old,root,releaseRoot){
  const maps=[...moduleIds.map(id=>[old.modules[id].dataDir,path.join(root,'data',id)]),[old.stateDir,path.join(root,'state')]];
- if(old.dataVersion?.dir)maps.push([old.dataVersion.dir,path.join(root,'data-version')]);
- if(old.native?.home)maps.push([old.native.home,path.join(root,'uvcs-home')]);
+
+ if(old.native?.home)maps.push([old.native.home,path.join(root,'home')]);
  const c=remap(old,maps.sort((a,b)=>b[0].length-a[0].length));
  // Platform VAR is independent of the migrated financial data root.
  if(old.native?.runtimeDir!==undefined)c.native.runtimeDir=old.native.runtimeDir;
  c.releaseRoot=releaseRoot;c.stateDir=path.join(root,'state');c.mode='production';
  for(const id of moduleIds){c.modules[id].root=path.join(releaseRoot,'apps',id);c.modules[id].dataDir=path.join(root,'data',id);}
- delete c.windowsService;c.native={...c.native,dataRoot:root,home:path.join(root,'uvcs-home'),nodePath:process.execPath};return {config:c,maps};
+ delete c.windowsService;c.native={...c.native,dataRoot:root,home:path.join(root,'home'),nodePath:process.execPath};return {config:c,maps};
 }
 function validateReferences(root){
  // Reading the owning applications' reviewed file columns never changes business
  // rows, triggers, locks, outbox events or historical snapshots.
  for(const id of moduleIds){
-  const dir=path.join(root,'data',id),db=new DatabaseSync(path.join(dir,databases[id]),{readOnly:true});
+  const dir=path.join(root,'data',id),db=scopedDatabase(ledgerFile(dir,id),id,{readOnly:true});
   const check=(value,label,expected={})=>{
    if(value===null||value===undefined||value==='')return;
    let file;try{file=resolveStoredFile(dir,value).file;}catch{throw Error(id+' '+label+' 原件引用路径无效或文件缺失');}
@@ -212,19 +204,12 @@ function validateReferences(root){
   };
   try{
    const tables=new Set(db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(r=>r.name));
-   const columns={...DATA_VERSION_POLICY[id].files,workbench_migration_evidence_files:['local_path']};
+   const columns={...BUSINESS_FILES[id],workbench_migration_evidence_files:['local_path']};
    for(const [table,names]of Object.entries(columns))if(tables.has(table))for(const row of db.prepare('SELECT * FROM '+quote(table)).iterate())for(const name of names)check(row[name],table+'.'+name);
    if(id==='sales'&&tables.has('platform_references'))for(const row of db.prepare('SELECT payload FROM platform_references').iterate())check(JSON.parse(row.payload).evidence_path,'platform_references.payload.evidence_path');
    if(id==='overview'&&tables.has('payments'))for(const row of db.prepare('SELECT payload FROM payments').iterate())for(const ref of embeddedBusinessFiles(id,'payments',row))check(ref.path,'payments.payload.evidence',ref);
   }finally{db.close();}
  }
-}
-async function checkUvcs(c){
- if(!c.dataVersion?.enabled)return;
- if(!fs.existsSync(c.native.home))throw Error('原 UVCS HOME 缺失，不允许静默关闭托管');
- if(!fs.existsSync(path.join(c.dataVersion.dir,'queue.sqlite'))||!fs.existsSync(c.dataVersion.workspace)||!fs.statSync(c.dataVersion.workspace).isDirectory())throw Error('原 UVCS 队列或 workspace 缺失，不允许创建新队列');
- c.dataVersion.cmPath=resolveNativeCmPath(c.dataVersion.cmPath,{allowSymlink:true});
- await nativeCm(c,{timeoutMs:10000}).version();
 }
 const trialBasePrefix='/app/wuchengerptrial';
 const trialGatewayPort=29430;
@@ -247,7 +232,7 @@ export async function configureNative(o={}){
   for(const id of moduleIds)c.modules[id].dataDir=path.join(dataRoot,'data',id);
   const allowedOrigins=Array.isArray(o.allowedOrigins)?[...new Set([...o.allowedOrigins,u.origin])]:o.allowedOrigins;
   c.fnos=tailscale?{enabled:false}:{enabled:true,instanceId:o.instanceId||randomUUID(),basePrefix:o.basePrefix||'/app/wuchengerp',socketPath:o.socketPath||path.join(dataRoot,'socket','app.sock'),allowedOrigins,allowedUids:o.allowedUids,accessPolicy:o.accessPolicy,hostAliases:{localhost:u.origin}};
-  c.native={dataRoot,home:path.join(dataRoot,'uvcs-home'),nodePath:process.execPath,...(o.browser?{browser:o.browser}:{}),...(o.requireBrowsers!==undefined?{requireBrowsers:o.requireBrowsers}:{}),...(o.runtimeDir!==undefined?{runtimeDir:physicalPath(o.runtimeDir)}:{})};
+  c.native={dataRoot,home:path.join(dataRoot,'home'),nodePath:process.execPath,...(o.browser?{browser:o.browser}:{}),...(o.requireBrowsers!==undefined?{requireBrowsers:o.requireBrowsers}:{}),...(o.runtimeDir!==undefined?{runtimeDir:physicalPath(o.runtimeDir)}:{})};
   const {validateFnos}=await import('../gateway/fnos.mjs');validateFnos(c.fnos);
   if(u.username||u.password||u.pathname!=='/'||u.search||u.hash)throw Error('HTTPS 地址必须为源地址');
  }else if(o.mode==='existing'){
@@ -285,8 +270,7 @@ export async function configureNative(o={}){
     if(o.socketPath)c.fnos.socketPath=physicalPath(o.socketPath);if(o.browser)c.native.browser={...c.native.browser,...o.browser};
     if(o.requireBrowsers!==undefined)c.native.requireBrowsers=o.requireBrowsers;
     if(o.runtimeDir!==undefined)c.native.runtimeDir=physicalPath(o.runtimeDir);
-    if(o.cmPath&&c.dataVersion?.enabled)c.dataVersion.cmPath=resolveNativeCmPath(o.cmPath,{allowSymlink:true});
-    c=validateConfig(c);await checkUvcs(c);await prepareNativeUvcs(c);atomicJson(configFileAt(dataRoot),c);return configFileAt(dataRoot);
+    c=validateConfig(c);atomicJson(configFileAt(dataRoot),c);return configFileAt(dataRoot);
    }finally{ownership.close();}
   });
  }
@@ -298,7 +282,7 @@ export async function configureNative(o={}){
  try{
   if(fs.existsSync(dataRoot))throw Error('持久数据目录已存在；请显式使用 existing');fs.mkdirSync(stage,{mode:0o700});
   if(o.mode==='fresh'){
-   for(const name of ['state','data','data-version','socket','uvcs-home'])fs.mkdirSync(path.join(stage,name),{mode:0o700});
+   for(const name of ['state','data','socket','home'])fs.mkdirSync(path.join(stage,name),{mode:0o700});
    const dev=developmentConfig({root:releaseRoot,stateDir:path.join(stage,'state')}),reservations=new Map();
    const release=sockets=>Promise.all(sockets.map(socket=>new Promise(resolve=>socket.close(resolve))));
    try{
@@ -318,28 +302,24 @@ export async function configureNative(o={}){
     try{for(const id of moduleIds){await release(reservations.get(id));await services.ensure(id);}}finally{await services.stopOwned();}
    }finally{await release([...reservations.values()].flat());}
   }else{
-   const source=physicalPath(o.sourceRoot);if(within(dataRoot,source)||within(source,dataRoot))throw Error('迁移目标不能覆盖源副本');const manifest=verifySource(source);
+   const source=physicalPath(o.sourceRoot);if(within(dataRoot,source)||within(source,dataRoot))throw Error('迁移目标不能覆盖源副本');verifySource(source);
    fs.cpSync(source,stage,{recursive:true,filter:src=>!fs.lstatSync(src).isSocket()});verifySource(source);
    restoreStagedDatabaseModes(stage);
    const old=JSON.parse(fs.readFileSync(configFileAt(stage),'utf8')),rebased=rebaseConfig(old,dataRoot,releaseRoot);c=rebased.config;
    if(o.basePrefix!==undefined&&c.fnos?.enabled&&o.basePrefix!==c.fnos.basePrefix)throw Error('migrate 模式不能通过前缀变更既有身份');
-   if(c.dataVersion?.enabled){c.native.uvcsIdentity=trustedIdentity(manifest.uvcs?.identity,c.dataVersion.repository);c.native.uvcsSourceMetadataHash=manifest.uvcs?.metadataSha256;if(metadataFingerprint(path.join(stage,path.relative(dataRoot,c.dataVersion.workspace)))!==c.native.uvcsSourceMetadataHash)throw Error('UVCS_METADATA_CHANGED');markNativeUvcsPending(c,path.join(stage,'state'));}
    if(o.entry!==undefined&&((o.entry==='tailscale')===Boolean(c.fnos?.enabled)))throw Error('迁移源与目标身份入口不同，拒绝切换');
    if(c.fnos?.enabled&&!c.fnos.instanceId)throw Error('迁移缺少原飞牛 instanceId，拒绝替换身份');
    if(o.accessPolicy!==undefined&&c.fnos?.enabled)c.fnos.accessPolicy=o.accessPolicy;
    c.tcpEnabled??=true;c.fnos.socketPath=o.socketPath||path.join(dataRoot,'socket','app.sock');if(o.browser)c.native.browser={...c.native.browser,...o.browser};
-   if(o.cmPath&&c.dataVersion?.enabled)c.dataVersion.cmPath=resolveNativeCmPath(o.cmPath,{allowSymlink:true});
    validateReferences(stage);
    if(configFileAt(stage)===path.join(stage,'config.json'))fs.unlinkSync(path.join(stage,'config.json'));
   }
   if(o.requireBrowsers!==undefined)c.native.requireBrowsers=o.requireBrowsers;
   if(o.runtimeDir!==undefined)c.native.runtimeDir=physicalPath(o.runtimeDir);
   fs.mkdirSync(path.join(stage,'socket'),{recursive:true,mode:0o700});integrity(stage);
-  validateConfig(remap(c,[[dataRoot,stage]]));if(c.dataVersion?.enabled){c.dataVersion.cmPath=resolveNativeCmPath(c.dataVersion.cmPath,{allowSymlink:true});await checkUvcs(remap(c,[[dataRoot,stage]]));}
+  validateConfig(remap(c,[[dataRoot,stage]]));delete c.dataVersion;
   atomicJson(path.join(stage,'config','web.json'),c);fs.renameSync(stage,dataRoot);
-  // Registration must see the published physical path, never its staging name.
-  // Failure intentionally retains the complete ledger and pending marker.
-  await prepareNativeUvcs(c);return targetFile;
+  return targetFile;
  }finally{if(fs.existsSync(stage))fs.rmSync(stage,{recursive:true,force:true});}
  });
 }

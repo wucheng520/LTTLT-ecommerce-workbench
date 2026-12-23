@@ -121,6 +121,7 @@ test('migration requires stopped verified complete source and preserves private 
  fs.writeFileSync(path.join(c.modules.sales.dataDir,'month.lock'),'LOCK CONTENT');
  fs.mkdirSync(path.join(source,'browser-profiles','sales'),{recursive:true});
  fs.writeFileSync(path.join(source,'browser-profiles','sales','Preferences'),'PRIVATE PROFILE');
+ fs.mkdirSync(path.join(source,'uvcs-home'));
  fs.writeFileSync(path.join(source,'uvcs-home','auth.conf'),'PRIVATE UVCS');
  const ledger=new DatabaseSync(path.join(c.modules.purchase.dataDir,databases.purchase));
  fs.writeFileSync(path.join(c.modules.purchase.dataDir,'originals','invoice.pdf'),'retained original');

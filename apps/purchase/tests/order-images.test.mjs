@@ -43,6 +43,8 @@ const business=store=>Object.fromEntries(['orders','audit','imports','order_supp
 
 test('特殊命名空间、bin、叠图按来源行及账号关联；相同图片去重，锁定账本保持只读',async t=>{
  t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-15T00:00:00+08:00')});const f=await fixture(t,()=>pixel('green'),{hidden:true}),file=await workbookFixture({prefixed:true});await f.importFile(file.buffer);
+ assert.equal(f.store.db.prepare("SELECT count(*) n FROM order_images WHERE kind='embedded' AND status='ready'").get().n,3);
+ fs.unlinkSync(path.join(f.dir,f.store.db.prepare('SELECT file_path FROM imports').get().file_path));
  const password='Synthetic-only-842716';await f.store.monthLocks.setPassword({password,confirmation:password});f.store.monthLocks.confirm(f.store.monthLocks.preview('2026-08','微信'));const before=business(f.store);
  const orders=f.store.list(),a=orders.find(o=>o.account==='账号甲'&&o.orderNo==='SAME'),b=orders.find(o=>o.account==='账号乙'),other=orders.find(o=>o.orderNo==='OTHER');
  const p=await f.request(`/api/orders/${a.id}/images/prepare`);assert.equal(p.status,200);assert.equal(p.images.length,2);assert.ok(p.images.every(i=>i.needsReview));assert.ok(p.images.every(i=>i.bindings[0].row===2));
@@ -70,12 +72,13 @@ test('图片链接首次缓存后离线重启可看，缺失缓存可重建，�
  const restored=createApp({dataDir:restore,imageDownloader:()=>{throw Error('恢复后不应联网');}});try{const images=openOrderImages(restored.store,{downloader:()=>{throw Error('不应联网');}});assert.equal((await images.prepare(order.id)).images[0].status,'ready');assert.deepEqual(fs.readFileSync(images.resource(saved.id,'full').path),red);assert.deepEqual(business(restored.store),before);}finally{restored.store.close();}
 });
 
-test('补充原件图片关联、已编辑商品回退原表图片、缺失原件提示且已缓存图片仍可用',async t=>{
+test('补充图片按来源关联，编辑后保留原商品信息，移走原件仍可查看',async t=>{
  const f=await fixture(t,()=>pixel('yellow')),file=await workbookFixture();await f.importFile(file.buffer);const a=f.store.list().find(o=>o.orderNo==='SAME'&&o.account==='账号甲');
  const source=f.store.imports()[0];f.store.db.prepare('INSERT INTO order_supplements(order_id,source_id,raw_json,fields_json,created_at) VALUES (?,?,?,?,?)').run(a.id,source.id,JSON.stringify({sheet:'采购',headers:['商品名','规格','商品图'],rows:[{row:9,cells:['物品甲','规格甲','https://images.example.test/supplement.png']}]}),JSON.stringify({filled:[],conflicts:[]}),new Date().toISOString());
+ await openOrderImages(f.store).ingest(source.id);
  let result=await f.request(`/api/orders/${a.id}/images/prepare`);assert.equal(result.images.length,3);const extra=result.images.find(i=>i.bindings[0].row===9);assert.equal(extra.bindings[0].itemIndex,0);
  await f.request(`/api/orders/${a.id}/images/${extra.id}/cache`);f.store.update(a.id,{...a,items:[{...a.items[0],title:'已改成新商品'}]});result=await f.request(`/api/orders/${a.id}/images/prepare`);assert.ok(result.images.every(i=>i.bindings[0].itemIndex===null));assert.ok(result.images.every(i=>i.bindings[0].title==='物品甲'));
- const raw=f.store.db.prepare('SELECT file_path FROM imports WHERE id=?').get(source.id);fs.unlinkSync(path.join(f.dir,raw.file_path));result=await f.request(`/api/orders/${a.id}/images/prepare`);assert.match(result.warnings.join(''),/原始文件缺失/);assert.equal(result.images.find(i=>i.id===extra.id).status,'ready');
+ const raw=f.store.db.prepare('SELECT file_path FROM imports WHERE id=?').get(source.id);fs.unlinkSync(path.join(f.dir,raw.file_path));result=await f.request(`/api/orders/${a.id}/images/prepare`);assert.deepEqual(result.warnings,[]);assert.ok(result.images.every(i=>i.status==='ready'));assert.equal(result.images.find(i=>i.id===extra.id).status,'ready');
 });
 
 test('图片读取不改变去重指纹；重复源表、无图片、无效订单及资源参数保持兼容',async t=>{

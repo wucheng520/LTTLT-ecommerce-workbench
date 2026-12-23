@@ -1,3 +1,4 @@
+import {assertModuleBackupAvailable} from '../../shared/erp-database.mjs';
 import {createManualReceipts} from './lib/manual-receipts.mjs';
 import {createPurchaseAgentFiles} from './lib/agent-files.mjs';
 import {openPurchasePersonnel} from './lib/purchase-personnel.mjs';
@@ -176,7 +177,9 @@ export function createApp({dataDir=process.env.PURCHASE_DATA_DIR||path.join(root
    if(e.code==='MONTH_LOCKED'||e.message==='MONTH_LOCKED')Object.assign(e,{status:423,code:'MONTH_LOCKED',message:'本批次 0 笔入库：月份已锁定，请核对未导入清单后重新选择。',preview:describe(p),report:importReportDraft(p.filename,p.parsed.orders,p.parsed.issues,indices,{aborted:true})});
    throw e;
   }
-  previews.delete(p.id);res.json(result);
+  previews.delete(p.id);
+  const imageWarnings=await orderImages.ingest(result.id);
+  res.json(imageWarnings.length?{...result,imageWarnings}:result);
  });
  const saveOrder=async(req,res)=>{if(req.body.ocrJobId)throw Object.assign(Error('单据识别已移除，请手工填写或导入表格'),{status:410,code:'FEATURE_REMOVED'});const o=validateOrder(req.body);if(store.find(o))throw Error('同一平台、账号和订单号已存在');const created=await write(req,()=>store.insert(o,null,req.body));res.json(created);};
  app.post('/api/orders',saveOrder);
@@ -255,6 +258,7 @@ app.delete('/api/addresses/:id',(req,res)=>res.json(addresses.remove(req.params.
  app.get('/api/monthly-export',(req,res)=>{const year=req.query.year||2026,s=summarize(store.list(),year,req.query.basis||'paid',req.query.platform||'全部',req.query.category||'');res.setHeader('Content-Disposition',`attachment; filename="monthly-${year}.csv"`);res.type('text/csv').send(csv([['月份','有效采购实付','已记录退款','净采购支出','有效订单数'],...s.months.map(m=>[`${year}-${String(m.month).padStart(2,'0')}`,(m.amountCents/100).toFixed(2),(m.refundCents/100).toFixed(2),(m.netCents/100).toFixed(2),m.count])]));});
  app.get('/api/template',(req,res)=>{res.setHeader('Content-Disposition',"attachment; filename*=UTF-8''"+encodeURIComponent('采购导入模板.csv'));res.type('text/csv').send(csv([['采购平台','采购账号','订单编号','下单日期','付款日期','供应商','商品名称','规格型号','数量','单位','单价','实付金额','已退款金额','运费','订单状态','收货人姓名','收货地址','联系手机','物流公司','运单号','备注']]));});
  app.post('/api/backup',async(req,res)=>{
+  assertModuleBackupAvailable(dataDir,'purchase');
   const stamp=new Date().toISOString().replace(/[:.]/g,'-'),filename=`purchase-backup-${stamp}.zip`,dbPath=path.join(dataDir,'backups',stamp+'.sqlite'),zipPath=path.join(dataDir,'backups',filename);await store.backup(dbPath);
   const adminPath=path.join(process.env.LINGTU_MONTH_ADMIN_DIR||dataDir,'month-admin.sqlite'),adminSnapshot=path.join(dataDir,'backups',stamp+'-month-admin.sqlite');
   try{
@@ -263,7 +267,7 @@ app.delete('/api/addresses/:id',(req,res)=>res.json(addresses.remove(req.params.
   await new Promise((resolve,reject)=>{const out=fs.createWriteStream(zipPath),archive=archiver('zip',{zlib:{level:6}});out.on('close',resolve);out.on('error',reject);archive.on('error',reject);archive.pipe(out);archive.file(dbPath,{name:'purchases.sqlite'});if(fs.existsSync(adminSnapshot))archive.file(adminSnapshot,{name:'month-admin.sqlite'});archive.directory(path.join(dataDir,'originals'),'originals');archive.directory(path.join(dataDir,'attachments'),'attachments');for(const name of fs.readdirSync(path.join(dataDir,'images')).filter(n=>/^[a-f0-9]{64}(?:\.thumb)?\.(jpg|png|webp|gif|avif)$/.test(n)))archive.file(path.join(dataDir,'images',name),{name:'images/'+name});archive.append(JSON.stringify({version:1,createdAt:new Date().toISOString(),orders:store.list().length},null,2),{name:'manifest.json'});archive.finalize();});res.json({filename,url:'/api/backup/'+filename});
   }finally{for(const temporary of [dbPath,adminSnapshot])fs.rmSync(temporary,{force:true});}
  });
- app.get('/api/backup/:file',(req,res)=>{if(!/^purchase-backup-[\dTZ-]+\.zip$/.test(req.params.file))throw Error('无效备份文件');res.download(path.join(dataDir,'backups',req.params.file));});
+ app.get('/api/backup/:file',(req,res)=>{assertModuleBackupAvailable(dataDir,'purchase');if(!/^purchase-backup-[\dTZ-]+\.zip$/.test(req.params.file))throw Error('无效备份文件');res.download(path.join(dataDir,'backups',req.params.file));});
  app.get('/vendor/address-parse.js',(req,res)=>res.sendFile('bundle.js',{root:path.join(root,'node_modules/address-parse/dist')}));
  app.get('/vendor/chart.js',(req,res)=>res.sendFile('chart.umd.js',{root:path.join(root,'node_modules/chart.js/dist')}));
  app.get('/vendor/tabulator.js',(req,res)=>res.sendFile('tabulator.min.js',{root:path.join(root,'node_modules/tabulator-tables/dist/js')}));
@@ -280,9 +284,10 @@ app.delete('/api/addresses/:id',(req,res)=>res.json(addresses.remove(req.params.
  agentOperations['transfer.save']={execute:(i,c)=>{const data=transfers.saveAgent(i.id,{revision:i.revision,decisions:i.decisions},c);return {summary:'已保存历史订单核对选择，尚未入账',data,blocks:[{type:'table',rows:data.rows}],evidence:[{id:data.id,revision:data.revision,total:data.total}]};}};
  agentOperations['transfer.commit']={async:true,prepare:(i,c)=>transfers.prepareAgent(i.id,{revision:i.revision},c),commit:(i,data,c)=>transfers.commitAgent(i.id,data,c),recover:i=>transfers.preview(i.id).result};
  agentOperations['transfer.rollback']={prepare:(i,c)=>{const p=transfers.preview(i.id);return {summary:'撤销整批历史订单导入',scope:{transferId:i.id},evidence:[p],changes:[{action:'rollback-transfer',id:i.id,reason:i.reason,orders:p.result?.orders}],commitData:{}};},commit:i=>transfers.rollback(i.id,i.reason)};
- agentOperations['image.prepare']={execute:async i=>{const data=await orderImages.prepare(i.id);return {summary:'已提取来源图片索引',data,evidence:[{orderId:i.id}],blocks:[{type:'table',rows:data}]};}};
+ agentOperations['image.prepare']={execute:async i=>{const data=await orderImages.prepare(i.id);return {summary:'已读取订单图片',data,evidence:[{orderId:i.id}],blocks:[{type:'table',rows:data}]};}};
  agentOperations['image.cache']={execute:async i=>{const data=await orderImages.cache(i.id,i.imageId);return {summary:'已缓存订单图片',data,evidence:[{orderId:i.id,imageId:i.imageId}],blocks:[{type:'table',rows:data}]};}};
  agentFiles=createPurchaseAgentFiles({store,dataDir});
+ agentFiles.ops['import.commit'].afterCommit=result=>orderImages.ingest(result.id);
  Object.assign(agentOperations,agentFiles.ops);
  agentOperations['files.upload']={execute:(input,ctx)=>{const data=agentFiles.upload(input,ctx);return {summary:'采购原件已保存',data,evidence:[data]};}};
  const closeStore=store.close;store.close=()=>{agentFiles.close();closeStore();};

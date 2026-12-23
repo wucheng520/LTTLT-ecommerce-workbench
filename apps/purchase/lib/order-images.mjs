@@ -45,14 +45,15 @@ export function openOrderImages(store,{downloader=downloadImage}={}){
   }
   return {orderId:id,images:[...groups.values()],warnings};
  }
- async function prepare(id){
-  requireOrder(id);if(preparing.has(id))return preparing.get(id);
+ async function extract(id,onlySource){
+  requireOrder(id);const task=JSON.stringify([id,onlySource]);if(preparing.has(task))return preparing.get(task);
   const run=(async()=>{
    const record=db.prepare('SELECT source_id,original FROM orders WHERE id=?').get(id),sources=[];
    if(record.source_id)sources.push({sourceId:record.source_id,original:JSON.parse(record.original)});
    for(const s of store.supplements(id))sources.push({sourceId:s.sourceId,original:s.original});
    const entries=[],warnings=[];
    for(const {sourceId,original} of sources){
+    if(sourceId!==onlySource)continue;
     const source=db.prepare('SELECT * FROM imports WHERE id=?').get(sourceId);
     if(!source){warnings.push('原始来源记录缺失');continue;}
     const headers=original.headers||[],sourceRows=original.rows||[];if(!headers.length||!sourceRows.length)continue;
@@ -81,7 +82,7 @@ export function openOrderImages(store,{downloader=downloadImage}={}){
    }
    store.transaction(()=>{const insert=db.prepare('INSERT OR IGNORE INTO order_images(id,order_id,source_id,source_hash,sheet,source_row,source_column,kind,source_ref,title,spec,needs_review,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)');for(const e of entries)insert.run(e.id,id,e.sourceId,e.sourceHash,e.sheet,e.row,e.column,e.kind,e.ref,e.title,e.spec,e.review,new Date().toISOString());});
    return list(id,[...new Set(warnings)]);
-  })();preparing.set(id,run);try{return await run;}finally{preparing.delete(id);}
+  })();preparing.set(task,run);try{return await run;}finally{preparing.delete(task);}
  }
  async function writeAsset(buffer){
   if(!Buffer.isBuffer(buffer)||!buffer.length)throw error('图片内容为空');if(buffer.length>MAX_IMAGE_BYTES)throw error('图片超过 10 MB，未保存');
@@ -101,7 +102,7 @@ export function openOrderImages(store,{downloader=downloadImage}={}){
    }finally{for(const file of temporary)await fs.promises.rm(file,{force:true});}
   })();assetWrites.set(id,run);try{return await run;}finally{assetWrites.delete(id);}
  }
- async function cache(id,imageId){
+ async function cache(id,imageId,extracting=false){
   requireOrder(id);const row=db.prepare('SELECT * FROM order_images WHERE order_id=? AND id=?').get(id,imageId);if(!row)throw error('图片不属于当前订单',404);
   if(row.asset_id&&asset(row.asset_id))return list(id);if(caching.has(row.id))return caching.get(row.id);
   const run=limited(async()=>{
@@ -112,7 +113,7 @@ export function openOrderImages(store,{downloader=downloadImage}={}){
     else{
      let buffer;
      if(row.kind==='url')buffer=await downloader(row.source_ref);
-     else{const source=db.prepare('SELECT * FROM imports WHERE id=?').get(row.source_id);if(!source||source.hash!==row.source_hash)throw error('图片原始来源已变化');buffer=await(await workbook(source)).image(row.source_ref);}
+     else{if(!extracting)throw error('本地图片缺失，请从备份恢复');const source=db.prepare('SELECT * FROM imports WHERE id=?').get(row.source_id);if(!source||source.hash!==row.source_hash)throw error('图片原始来源已变化');buffer=await(await workbook(source)).image(row.source_ref);}
      saved=await writeAsset(buffer);
     }
     db.prepare("UPDATE order_images SET asset_id=?,status='ready',last_error='',cached_at=? WHERE id=?").run(saved.id,new Date().toISOString(),row.id);
@@ -121,5 +122,22 @@ export function openOrderImages(store,{downloader=downloadImage}={}){
   });caching.set(row.id,run);try{return await run;}finally{caching.delete(row.id);}
  }
  function resource(id,size){if(!['thumb','full'].includes(size))throw error('图片尺寸参数无效');const saved=asset(id);if(!saved)throw error('图片尚未缓存或缓存文件缺失，请重新打开详情加载',404);return {path:safeFile(size==='thumb'?saved.thumb_path:saved.file_path),mime:size==='thumb'?'image/webp':saved.mime};}
- return {prepare,cache,list,resource,busy:()=>preparing.size>0||caching.size>0||assetWrites.size>0};
+ async function ingest(sourceId,{downloadLinks=true}={}){
+  const warnings=new Set();
+  try{
+   const orders=db.prepare('SELECT id FROM orders WHERE source_id=? UNION SELECT order_id FROM order_supplements WHERE source_id=?').all(sourceId,sourceId);
+   for(const {id} of orders){
+    try{
+     for(const warning of (await extract(id,sourceId)).warnings)warnings.add(warning);
+     for(const row of rows(id)){
+      if(row.source_id!==sourceId||(row.asset_id&&asset(row.asset_id)))continue;
+      if(row.kind==='url'&&(!downloadLinks||!['img.pddpic.com','img.alicdn.com'].includes(new URL(row.source_ref).hostname)))continue;
+      try{await cache(id,row.id,true);}catch(e){warnings.add(e.message);}
+     }
+    }catch(e){warnings.add(e.message);}
+   }
+  }catch(e){warnings.add(e.message);}
+  return [...warnings];
+ }
+ return {ingest,prepare:list,cache:(id,imageId)=>cache(id,imageId),list,resource,busy:()=>preparing.size>0||caching.size>0||assetWrites.size>0};
 }

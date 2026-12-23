@@ -1,5 +1,5 @@
 import {resolveStoredFile} from '../../../shared/stored-file.mjs';
-import {DatabaseSync} from 'node:sqlite';
+import {ledgerFile,scopedDatabase} from '../../../shared/erp-database.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -14,7 +14,13 @@ function currentPath(id){
  return id==='purchase'?(process.env.OVERVIEW_PURCHASE_DB||path.resolve(root,'../data/purchases.sqlite')):(process.env.OVERVIEW_SALES_DB||path.resolve(root,'../../销售台/data/sales.sqlite'));
 }
 export const defaultPaths={get purchase(){return currentPath('purchase');},get sales(){return currentPath('sales');}};
-export function readDb(file,fn){if(!fs.existsSync(file))throw fail('源账本不存在：'+file,503);let db;try{db=new DatabaseSync(file,{readOnly:true,timeout:3000});db.exec('BEGIN');const out=fn(db);db.exec('COMMIT');return out;}catch(e){throw fail('源账本读取失败：'+e.message,503);}finally{db?.close();}}
+export function readDb(file,fn){
+ const base=path.basename(file);
+ const id=base==='purchases.sqlite'?'purchase':base==='sales.sqlite'?'sales':null;
+ const resolved=id?ledgerFile(path.dirname(file),id):file;
+ if(!fs.existsSync(resolved))throw fail('源账本不存在：'+file,503);
+ let db;
+ try{db=scopedDatabase(resolved,id,{readOnly:true,timeout:3000});db.exec('BEGIN');const out=fn(db);db.exec('COMMIT');return out;}catch(e){throw fail('源账本读取失败：'+e.message,503);}finally{db?.close();}}
 export function loadSources(paths=defaultPaths){
  paths={...paths};
  const result={paths,errors:[],purchase:[],sales:[],shops:[],coverage:[],imports:[],sourceVersions:{}};
