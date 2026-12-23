@@ -39,9 +39,10 @@ for(const [name,digest] of [
 ]){
   fs.writeFileSync(path.join(output,name),verified(name,digest));
 }
-execFileSync('git',['apply','--unidiff-zero',
-  '--directory='+path.relative(repository,output).split(path.sep).join('/'),
-  path.join(import.meta.dirname,'warehouse-runtime-deps.patch')],{cwd:repository,stdio:'inherit'});
+const dependencyPatch=fs.readFileSync(path.join(import.meta.dirname,'warehouse-runtime-deps.patch'),'utf8').replaceAll('\r\n','\n');
+execFileSync('git',['-c','core.autocrlf=false','apply','--unidiff-zero',
+  '--directory='+path.relative(repository,output).split(path.sep).join('/'),'-'],
+  {cwd:repository,input:dependencyPatch,stdio:['pipe','inherit','inherit']});
 fs.copyFileSync(path.resolve(root,'../../LICENSE'),path.join(output,'LICENSE'));
 fs.copyFileSync(path.resolve(import.meta.dirname,'../server/warehouse-browser.mjs'),path.join(output,'core/warehouse-browser.mjs'));
 const before=inventory.indexOf('  if (!fs.existsSync(authFile))');

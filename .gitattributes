@@ -19,3 +19,4 @@ deploy/fnos/*.env text eol=lf
 deploy/linux/*.sh text eol=lf
 deploy/environments/templates/linux-x64/* text eol=lf
 deploy/fnos/diagnostic-cmd/* text eol=lf
+scripts/warehouse-runtime-deps.patch text eol=lf
