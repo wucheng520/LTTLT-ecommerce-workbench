@@ -39,12 +39,49 @@ export function configFileAt(root){
  if(candidates.length!==1)throw Error('完整副本需要唯一 config.json 或 config/web.json');return candidates[0];
 }
 const digest=file=>createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-export async function backupNative(sourceRoot,target){
+function quarantineStoppedChromiumLocks(sourceRoot,backupTarget){
+ if(process.platform!=='linux')return;
+ const uid=process.getuid(),entries=[];
+ for(const module of ['sales','overview']){
+  const profile=physicalPath(path.join(sourceRoot,'browser-profiles',module));
+  for(const name of ['SingletonLock','SingletonCookie','SingletonSocket']){
+   const file=path.join(profile,name);let stat;
+   try{stat=fs.lstatSync(file);}catch(error){if(error.code==='ENOENT')continue;throw error;}
+   if(!stat.isSymbolicLink()||stat.uid!==uid)throw Error('浏览器锁身份无法确认：'+module+'/'+name);
+   entries.push({module,name,file,stat,link:fs.readlinkSync(file)});
+  }
+  const locks=entries.filter(entry=>entry.module===module);
+  if(!locks.length)continue;
+  const lock=locks.find(entry=>entry.name==='SingletonLock'),link=lock?.link||'';
+  const prefix=os.hostname()+'-',pid=link.startsWith(prefix)?link.slice(prefix.length):'';
+  if(!/^[1-9]\d*$/.test(pid)||!Number.isSafeInteger(Number(pid)))throw Error('无法确认浏览器锁的本机进程：'+module);
+  try{process.kill(Number(pid),0);throw Error('浏览器锁进程仍存在：'+module);}
+  catch(error){if(error.code!=='ESRCH')throw error;}
+ }
+ if(!entries.length)return;
+ const sockets=fs.readFileSync('/proc/net/unix','utf8').split('\n').map(line=>line.trim().split(/\s+/,8)[7]);
+ for(const entry of entries){
+  const current=fs.lstatSync(entry.file);
+  if(!current.isSymbolicLink()||current.dev!==entry.stat.dev||current.ino!==entry.stat.ino||current.uid!==uid||fs.readlinkSync(entry.file)!==entry.link)throw Error('浏览器锁在检查后发生变化：'+entry.module+'/'+entry.name);
+  if(entry.name==='SingletonSocket'&&sockets.includes(entry.link))throw Error('浏览器套接字仍在使用：'+entry.module);
+ }
+ // Retained-data recovery rejects symlinks even in backup folders.
+ // Record the verified stale link targets as metadata before removing them.
+ fs.mkdirSync(path.dirname(backupTarget),{recursive:true,mode:0o700});
+ const destination=fs.mkdtempSync(backupTarget+'.chromium-locks-');
+ fs.writeFileSync(path.join(destination,'links.json'),JSON.stringify(entries.map(({module,name,link})=>({module,name,link})))+'\n',{mode:0o600,flag:'wx'});
+ for(const entry of entries)fs.unlinkSync(entry.file);
+ return destination;
+}
+export async function backupNative(sourceRoot,target,{quarantineBrowserLocks=false}={}){
  sourceRoot=physicalPath(sourceRoot);target=physicalPath(target);
  if(within(target,sourceRoot)||within(sourceRoot,target))throw Error('备份不能位于源目录内部或覆盖源目录');
- if(fs.existsSync(target))throw Error('备份目标已存在');complete(sourceRoot);assertStopped(sourceRoot);
+ if(fs.existsSync(target))throw Error('备份目标已存在');complete(sourceRoot);
+ assertStopped(sourceRoot,{allowChromiumLocks:quarantineBrowserLocks});
  const sourceConfig=JSON.parse(fs.readFileSync(configFileAt(sourceRoot),'utf8'));
  const workspaceIdentity=sourceConfig.dataVersion?.enabled?assertNativeUvcsPrepared(sourceConfig).identity:undefined;
+ if(quarantineBrowserLocks)quarantineStoppedChromiumLocks(sourceRoot,target);
+ assertStopped(sourceRoot);
  const before=tree(sourceRoot),stage=target+'.staging-'+randomUUID();
  try{
   fs.cpSync(sourceRoot,stage,{recursive:true,filter:src=>!fs.lstatSync(src).isSocket()});
@@ -65,10 +102,14 @@ function tree(root,prefix=''){
  }
  return entries;
 }
-function assertStopped(root){
+function assertStopped(root,{allowChromiumLocks=false}={}){
  const names=new Set(['web-runtime.json','native-supervisor.json','.integration-runtime.json','.integration-start.lock','.web-collector.json']);
  const walk=dir=>{for(const e of fs.readdirSync(dir,{withFileTypes:true})){
-  const file=path.join(dir,e.name);if(e.isSymbolicLink())throw Error('完整副本不允许符号链接');
+  const file=path.join(dir,e.name);
+  if(e.isSymbolicLink()){
+   if(allowChromiumLocks&&/^browser-profiles\/(sales|overview)\/Singleton(Lock|Cookie|Socket)$/.test(path.relative(root,file).split(path.sep).join('/')))continue;
+   throw Error('完整副本不允许符号链接：'+path.relative(root,file));
+  }
   if(e.isDirectory())walk(file);else if(e.isFile()&&names.has(e.name)){
    const r=JSON.parse(fs.readFileSync(file));for(const pid of [r.pid,r.childPid??r.ownerPid].filter(v=>v!==undefined&&v!==null)){
     if(!Number.isSafeInteger(pid)||pid<1)throw Error('运行记录无效');
@@ -205,7 +246,7 @@ export async function configureNative(o={}){
   c.publicOrigin=u.origin;c.mode='production';c.releaseRoot=releaseRoot;c.tcpEnabled=tailscale;
   for(const id of moduleIds)c.modules[id].dataDir=path.join(dataRoot,'data',id);
   const allowedOrigins=Array.isArray(o.allowedOrigins)?[...new Set([...o.allowedOrigins,u.origin])]:o.allowedOrigins;
-  c.fnos=tailscale?{enabled:false}:{enabled:true,instanceId:o.instanceId||randomUUID(),basePrefix:o.basePrefix||'/app/wuchengerp',socketPath:o.socketPath||path.join(dataRoot,'socket','app.sock'),allowedOrigins,allowedUids:o.allowedUids,hostAliases:{localhost:u.origin}};
+  c.fnos=tailscale?{enabled:false}:{enabled:true,instanceId:o.instanceId||randomUUID(),basePrefix:o.basePrefix||'/app/wuchengerp',socketPath:o.socketPath||path.join(dataRoot,'socket','app.sock'),allowedOrigins,allowedUids:o.allowedUids,accessPolicy:o.accessPolicy,hostAliases:{localhost:u.origin}};
   c.native={dataRoot,home:path.join(dataRoot,'uvcs-home'),nodePath:process.execPath,...(o.browser?{browser:o.browser}:{}),...(o.requireBrowsers!==undefined?{requireBrowsers:o.requireBrowsers}:{}),...(o.runtimeDir!==undefined?{runtimeDir:physicalPath(o.runtimeDir)}:{})};
   const {validateFnos}=await import('../gateway/fnos.mjs');validateFnos(c.fnos);
   if(u.username||u.password||u.pathname!=='/'||u.search||u.hash)throw Error('HTTPS 地址必须为源地址');
@@ -230,6 +271,7 @@ export async function configureNative(o={}){
      c.modules.purchase.mobilePort=trial.modules.purchase.mobilePort;
     }
     if(o.allowedOrigins)c.fnos.allowedOrigins=o.allowedOrigins;if(o.allowedUids)c.fnos.allowedUids=o.allowedUids;
+    if(o.accessPolicy!==undefined&&c.fnos?.enabled)c.fnos.accessPolicy=o.accessPolicy;
     if(o.publicOrigin&&c.tcpEnabled===false){
      const u=new URL(o.publicOrigin);
      if(u.protocol!=='https:'||/\.invalid$|\.example\.ts\.net$/.test(u.hostname))throw Error('必须配置真实 NAS HTTPS 地址');
@@ -240,7 +282,7 @@ export async function configureNative(o={}){
      c.publicOrigin=u.origin;
      if(Array.isArray(c.fnos.allowedOrigins))c.fnos.allowedOrigins=[...new Set([...c.fnos.allowedOrigins,u.origin])];
     }
-    if(o.socketPath)c.fnos.socketPath=physicalPath(o.socketPath);if(o.browser)c.native.browser=o.browser;
+    if(o.socketPath)c.fnos.socketPath=physicalPath(o.socketPath);if(o.browser)c.native.browser={...c.native.browser,...o.browser};
     if(o.requireBrowsers!==undefined)c.native.requireBrowsers=o.requireBrowsers;
     if(o.runtimeDir!==undefined)c.native.runtimeDir=physicalPath(o.runtimeDir);
     if(o.cmPath&&c.dataVersion?.enabled)c.dataVersion.cmPath=resolveNativeCmPath(o.cmPath,{allowSymlink:true});
@@ -284,7 +326,8 @@ export async function configureNative(o={}){
    if(c.dataVersion?.enabled){c.native.uvcsIdentity=trustedIdentity(manifest.uvcs?.identity,c.dataVersion.repository);c.native.uvcsSourceMetadataHash=manifest.uvcs?.metadataSha256;if(metadataFingerprint(path.join(stage,path.relative(dataRoot,c.dataVersion.workspace)))!==c.native.uvcsSourceMetadataHash)throw Error('UVCS_METADATA_CHANGED');markNativeUvcsPending(c,path.join(stage,'state'));}
    if(o.entry!==undefined&&((o.entry==='tailscale')===Boolean(c.fnos?.enabled)))throw Error('迁移源与目标身份入口不同，拒绝切换');
    if(c.fnos?.enabled&&!c.fnos.instanceId)throw Error('迁移缺少原飞牛 instanceId，拒绝替换身份');
-   c.tcpEnabled??=true;c.fnos.socketPath=o.socketPath||path.join(dataRoot,'socket','app.sock');c.native.browser=o.browser||c.native.browser;
+   if(o.accessPolicy!==undefined&&c.fnos?.enabled)c.fnos.accessPolicy=o.accessPolicy;
+   c.tcpEnabled??=true;c.fnos.socketPath=o.socketPath||path.join(dataRoot,'socket','app.sock');if(o.browser)c.native.browser={...c.native.browser,...o.browser};
    if(o.cmPath&&c.dataVersion?.enabled)c.dataVersion.cmPath=resolveNativeCmPath(o.cmPath,{allowSymlink:true});
    validateReferences(stage);
    if(configFileAt(stage)===path.join(stage,'config.json'))fs.unlinkSync(path.join(stage,'config.json'));

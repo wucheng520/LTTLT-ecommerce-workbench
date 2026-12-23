@@ -7,6 +7,15 @@ import {EventEmitter} from 'node:events';
 import {WebSocketServer} from 'ws';
 import http from 'node:http';
 
+test('native browser uses an unreserved display when the preferred one is occupied',async()=>{
+ const {selectNativeDisplay}=await import('../server/fnos-native/browsers.mjs');
+ const occupied=new Set([122,800]);
+ const reserved=new Set([122,123,801]);
+ assert.equal(selectNativeDisplay(122,reserved,display=>occupied.has(display)),802);
+ assert.equal(selectNativeDisplay(123,reserved,display=>occupied.has(display)),123);
+ assert.throws(()=>selectNativeDisplay(122,reserved,()=>true),/无空闲备用编号/);
+});
+
 test('CDP readiness saves the unique loopback browser URL and refuses a different port',async t=>{
  const {probeNativeBrowserReady}=await import('../server/fnos-native/browsers.mjs');let endpoint;
  const server=http.createServer((req,res)=>res.end(JSON.stringify({webSocketDebuggerUrl:endpoint})));await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>new Promise(r=>server.close(r)));
@@ -15,12 +24,46 @@ test('CDP readiness saves the unique loopback browser URL and refuses a differen
  endpoint=endpoint.replace(':'+spec.cdpPort+'/',':1/');assert.equal(await probeNativeBrowserReady('cdp',{...spec}),false);
 });
 
-test('graceful close uses the saved unique browser socket and disconnects on bounded command failure',async()=>{
- const {closeNativeBrowser}=await import('../server/fnos-native/browsers.mjs');const endpoint='ws://127.0.0.1:19222/devtools/browser/01234567-89ab-cdef-0123-456789abcdef';let connected,command,closed=0;
- const connect=async (url,options)=>{connected=url;assert.equal(options.noDefaults,true);return {newBrowserCDPSession:async()=>({send:async name=>{command=name;}}),close:async()=>{closed++;}};};
- await closeNativeBrowser({}, {cdpPort:19222,browserWebSocketUrl:endpoint},{connect});assert.equal(connected,endpoint);assert.equal(command,'Browser.close');assert.equal(closed,1);
- await assert.rejects(closeNativeBrowser({}, {cdpPort:19222,browserWebSocketUrl:endpoint},{timeoutMs:20,connect:async()=>({newBrowserCDPSession:async()=>({send:()=>new Promise(()=>{})}),close:async()=>{closed++;}})}),/timeout|超时/);assert.equal(closed,2);
- const completed=await Promise.race([closeNativeBrowser({}, {cdpPort:19222,browserWebSocketUrl:endpoint},{connect:async()=>({newBrowserCDPSession:async()=>({send:async()=>{}}),close:()=>new Promise(()=>{})})}).then(()=>true),new Promise(r=>setTimeout(()=>r(false),300))]);assert.equal(completed,true,'disconnect handshake must not block owned-process cleanup');
+async function closeEndpoint(t,respond){
+ const server=new WebSocketServer({host:'127.0.0.1',port:0}),requests=[],commands=[];
+ await new Promise(r=>server.once('listening',r));
+ t.after(()=>{for(const client of server.clients)client.terminate();return new Promise(r=>server.close(r));});
+ server.on('connection',(socket,request)=>{requests.push(request.url);socket.on('message',data=>{const message=JSON.parse(data);commands.push(message);if(message.method!=='Browser.close')socket.send(JSON.stringify({id:message.id,error:{code:-32601,message:'Only Browser.close is supported; page initialization must be skipped'}}));else respond(socket,message);});});
+ const cdpPort=server.address().port,browserWebSocketUrl='ws://127.0.0.1:'+cdpPort+'/devtools/browser/01234567-89ab-cdef-0123-456789abcdef';
+ return {spec:{cdpPort,browserWebSocketUrl},requests,commands,config:{modules:{sales:{root:path.resolve(import.meta.dirname,'../apps/sales')}}}};
+}
+test('graceful close sends only Browser.close to the saved socket without initializing stalled pages',async t=>{
+ const {closeNativeBrowser}=await import('../server/fnos-native/browsers.mjs');
+ const f=await closeEndpoint(t,(s,m)=>s.send(JSON.stringify({id:m.id,result:{}})));
+ await closeNativeBrowser(f.config,f.spec);
+ assert.deepEqual(f.commands,[{id:1,method:'Browser.close'}]);assert.deepEqual(f.requests,['/devtools/browser/01234567-89ab-cdef-0123-456789abcdef']);
+});
+test('graceful close allows a loaded browser longer than the former 1.5 second attach cap',async t=>{
+ const {closeNativeBrowser}=await import('../server/fnos-native/browsers.mjs');
+ const f=await closeEndpoint(t,(s,m)=>{const timer=setTimeout(()=>s.send(JSON.stringify({id:m.id,result:{}})),1800);t.after(()=>clearTimeout(timer));});
+ await closeNativeBrowser(f.config,f.spec);assert.equal(f.commands.length,1);
+});
+test('graceful close refuses foreign endpoints and bounds a silent browser response',async t=>{
+ const {closeNativeBrowser}=await import('../server/fnos-native/browsers.mjs'),f=await closeEndpoint(t,()=>{});
+ for(const browserWebSocketUrl of [f.spec.browserWebSocketUrl.replace('127.0.0.1','example.com'),f.spec.browserWebSocketUrl.replace(':'+f.spec.cdpPort+'/',':1/'),f.spec.browserWebSocketUrl+'?other=1'])await assert.rejects(closeNativeBrowser(f.config,{...f.spec,browserWebSocketUrl}),/唯一调试地址/);
+ assert.equal(f.requests.length,0);await assert.rejects(closeNativeBrowser(f.config,f.spec,{timeoutMs:40}),/timeout|超时/);
+ const unrelated=await closeEndpoint(t,s=>s.send(JSON.stringify({id:2,result:{}})));await assert.rejects(closeNativeBrowser(unrelated.config,unrelated.spec,{timeoutMs:40}),/timeout|超时/);
+});
+test('graceful close reports rejected commands and disconnected sockets instead of success',async t=>{
+ const {closeNativeBrowser}=await import('../server/fnos-native/browsers.mjs');
+ const rejected=await closeEndpoint(t,(s,m)=>s.send(JSON.stringify({id:m.id,error:{message:'fixture refused'}})));
+ await assert.rejects(closeNativeBrowser(rejected.config,rejected.spec),/rejected|拒绝/);
+ const disconnected=await closeEndpoint(t,s=>s.terminate());await assert.rejects(closeNativeBrowser(disconnected.config,disconnected.spec),/closed|关闭/);
+ for(const body of ['null','[]']){const malformed=await closeEndpoint(t,s=>s.send(body));await assert.rejects(closeNativeBrowser(malformed.config,malformed.spec),/响应无效/);}
+});
+test('graceful close bounds a stalled handshake and never follows an HTTP redirect',async t=>{
+ const {closeNativeBrowser}=await import('../server/fnos-native/browsers.mjs'),target=await closeEndpoint(t,()=>{}),sockets=new Set();let redirect=false;
+ const server=http.createServer();server.on('connection',socket=>{sockets.add(socket);socket.on('close',()=>sockets.delete(socket));});
+ server.on('upgrade',(_request,socket)=>{if(redirect)socket.end('HTTP/1.1 302 Found\r\nLocation: '+target.spec.browserWebSocketUrl+'\r\nConnection: close\r\n\r\n');});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>{for(const socket of sockets)socket.destroy();return new Promise(r=>server.close(r));});
+ const cdpPort=server.address().port,spec={cdpPort,browserWebSocketUrl:target.spec.browserWebSocketUrl.replace(':'+target.spec.cdpPort+'/',':'+cdpPort+'/')};
+ await assert.rejects(closeNativeBrowser({},spec,{timeoutMs:40}),/timeout|超时|timed out/);redirect=true;
+ await assert.rejects(closeNativeBrowser({},spec),/302/);assert.equal(target.requests.length,0);
 });
 
 test('native VNC readiness sends the Origin required by LibVNCServer',async t=>{
@@ -50,6 +93,25 @@ function processes({fail}={}){
   return child;
  };return {calls,spawnProcess};
 }
+test('explicit shared mode aliases module endpoints and owns one physical browser without touching overview profile',async t=>{
+ const {createNativeBrowsers,nativeBrowserSpecs}=await import('../server/fnos-native/browsers.mjs'),c=fixture(t),p=processes();c.native.browser.shared=true;
+ const old=path.join(c.native.dataRoot,'browser-profiles/overview');fs.mkdirSync(old,{recursive:true});fs.writeFileSync(path.join(old,'Last Version'),'999.0.0.0');fs.writeFileSync(path.join(old,'Cookies'),'OVERVIEW RETAINED');
+ const specs=nativeBrowserSpecs(c);assert.equal(specs.sales.physicalId,'sales');assert.equal(specs.overview.physicalId,'sales');assert.equal(specs.overview.cdpEndpoint,specs.sales.cdpEndpoint);assert.equal(specs.overview.vncEndpoint,specs.sales.vncEndpoint);assert.equal(specs.overview.profile,specs.sales.profile);
+ const m=createNativeBrowsers(c,{spawnProcess:p.spawnProcess,probe:async()=>true});t.after(()=>m.stop());await m.start();
+ assert.equal(p.calls.filter(v=>v.file===c.native.browser.chromiumPath&&!v.args.includes('--version')).length,1);assert.equal(p.calls.filter(v=>path.basename(v.file)==='Xvfb').length,1);assert.equal(p.calls.filter(v=>path.basename(v.file)==='x11vnc').length,1);
+ assert.equal(fs.readFileSync(path.join(old,'Cookies'),'utf8'),'OVERVIEW RETAINED');assert.equal(fs.readFileSync(path.join(old,'Last Version'),'utf8'),'999.0.0.0');assert.equal(fs.readdirSync(path.dirname(old)).filter(n=>n.startsWith('overview.retained-')).length,0);
+ assert.equal(m.status().browsers.sales.cdpEndpoint,m.status().browsers.overview.cdpEndpoint);p.calls.find(v=>v.args.includes('--remote-debugging-port=19222')).child.kill('SIGTERM');assert.equal(m.status().browsers.sales.ready,false);assert.equal(m.status().browsers.overview.ready,false);
+});
+test('shared mode retains controlled sales overrides and validates legacy overview configuration',async t=>{
+ const {nativeBrowserSpecs}=await import('../server/fnos-native/browsers.mjs'),c=fixture(t);c.native.browser.shared=true;c.native.browser.instances={sales:{cdpPort:23222,vncPort:23322,display:422},overview:{cdpPort:23223,vncPort:23323,display:423}};
+ const specs=nativeBrowserSpecs(c);assert.deepEqual([specs.overview.cdpPort,specs.overview.vncPort,specs.overview.display],[23222,23322,422]);
+ c.native.browser.instances.overview={host:'foreign'};assert.throws(()=>nativeBrowserSpecs(c),/受控/);c.native.browser.instances.overview={display:0};assert.throws(()=>nativeBrowserSpecs(c),/display/);c.native.browser.instances.overview={};c.native.browser.shared='true';assert.throws(()=>nativeBrowserSpecs(c),/shared|共享/);
+});
+test('shared collector exports one endpoint and explicit coordination flag',async t=>{
+ const {startNativeCollector}=await import('../server/fnos-native/supervisor.mjs'),c=fixture(t),release=path.resolve(import.meta.dirname,'..');c.native.browser.shared=true;c.modules=Object.fromEntries(['sales','overview'].map(id=>[id,{root:path.join(release,'apps',id),dataDir:path.join(c.native.dataRoot,'data',id)}]));
+ const keys=['LINGTU_WEB_COLLECTOR','LINGTU_SHARED_BROWSER','LINGTU_SALES_CDP_ENDPOINT','LINGTU_OVERVIEW_CDP_ENDPOINT'],previous=Object.fromEntries(keys.map(k=>[k,process.env[k]]));let helper;
+ try{helper=await startNativeCollector(c);assert.equal(process.env.LINGTU_SHARED_BROWSER,'1');assert.equal(process.env.LINGTU_SALES_CDP_ENDPOINT,process.env.LINGTU_OVERVIEW_CDP_ENDPOINT);}finally{await helper?.stop();for(const k of keys)if(previous[k]===undefined)delete process.env[k];else process.env[k]=previous[k];}
+});
 test('native browser manager owns two private loopback profiles and stops only its children',async t=>{
  const {createNativeBrowsers}=await import('../server/fnos-native/browsers.mjs');const config=fixture(t),p=processes();
  const manager=createNativeBrowsers(config,{spawnProcess:p.spawnProcess,probe:async()=>true});t.after(()=>manager.stop());
@@ -92,7 +154,7 @@ test('native stop closes owned Chromium before terminating its storage children 
  const {createNativeBrowsers}=await import('../server/fnos-native/browsers.mjs');const config=fixture(t),p=processes(),events=[];
  const manager=createNativeBrowsers(config,{spawnProcess:p.spawnProcess,probe:async()=>true,gracefulClose:async spec=>{
   assert(p.calls.filter(c=>path.basename(c.file)==='Xvfb').every(c=>c.child.signalCode===null),'keep X displays alive while browsers flush');
-  events.push('close:'+spec.id);const c=p.calls.find(c=>c.args.includes('--remote-debugging-port='+spec.cdpPort));c.child.exitCode=0;c.child.emit('exit',0);
+  events.push('close:'+spec.id);const c=p.calls.find(c=>c.args.includes('--remote-debugging-port='+spec.cdpPort));setTimeout(()=>{assert(p.calls.filter(c=>path.basename(c.file)==='Xvfb').every(c=>c.child.signalCode===null),'a close ACK is not process exit; keep X alive until storage flush finishes');c.child.exitCode=0;c.child.emit('exit',0);},40);
  }});t.after(()=>manager.stop());await manager.start();
  for(const c of p.calls){const kill=c.child.kill;c.child.kill=signal=>{events.push('kill:'+path.basename(c.file));return kill(signal);};}
  await manager.stop();assert.deepEqual(events.slice(0,2).sort(),['close:overview','close:sales']);assert.equal(manager.status().ready,false);assert(p.calls.every(c=>c.child.exitCode!==null||c.child.signalCode!==null));
