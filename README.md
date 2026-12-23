@@ -10,12 +10,12 @@
 
 **简体中文（默认）** · [English](README.en.md)
 
-[![Release](https://img.shields.io/github/v/release/907609732/lingtu-ecommerce-workbench?color=0071e3&label=Release)](https://github.com/907609732/lingtu-ecommerce-workbench/releases)
-[![Browser ERP checks](https://github.com/907609732/lingtu-ecommerce-workbench/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/907609732/lingtu-ecommerce-workbench/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/wucheng520/LTTLT-ecommerce-workbench?color=0071e3&label=Release)](https://github.com/wucheng520/LTTLT-ecommerce-workbench/releases)
+[![Browser ERP checks](https://github.com/wucheng520/LTTLT-ecommerce-workbench/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wucheng520/LTTLT-ecommerce-workbench/actions/workflows/ci.yml)
 ![Node.js 24+](https://img.shields.io/badge/Node.js-24%2B-339933)
 ![fnOS native](https://img.shields.io/badge/fnOS-native-0B7A5C)
 
-**[发布记录](https://github.com/907609732/lingtu-ecommerce-workbench/releases)** · [问题反馈](https://github.com/907609732/lingtu-ecommerce-workbench/issues) · [运行维护](docs/operations.md)
+**[发布记录](https://github.com/wucheng520/LTTLT-ecommerce-workbench/releases)** · [问题反馈](https://github.com/wucheng520/LTTLT-ecommerce-workbench/issues) · [运行维护](docs/operations.md)
 
 </div>
 
@@ -62,7 +62,7 @@
 需要 Node.js 24 或更新版本、npm 与 Git。发行包自带运行环境；开发数据与正式账本隔离。以下命令在 Windows PowerShell 中执行。
 
 ```powershell
-git clone https://github.com/907609732/lingtu-ecommerce-workbench.git
+git clone https://github.com/wucheng520/LTTLT-ecommerce-workbench.git
 cd lingtu-ecommerce-workbench
 npm.cmd ci --ignore-scripts
 npm.cmd --prefix apps/purchase ci --ignore-scripts
@@ -82,7 +82,7 @@ npm.cmd run test:overview
 npm.cmd run check:ui
 ```
 
-模块：`apps/purchase`、`apps/sales`、`apps/overview`；宿主与网关：`server/`；共享协议：`shared/`；共享样式：`ui/`。云仓和买家订单导出使用独立项目。源码测试通过不代表真实平台采集或正式账本切换成功；真实登录、验证码与平台页面变化仍需人工验收。
+模块：`apps/purchase`、`apps/sales`、`apps/overview`；宿主与网关：`server/`；共享协议：`shared/`；共享样式：`UI/`。云仓和买家订单导出使用独立项目。源码测试通过不代表真实平台采集或正式账本切换成功；真实登录、验证码与平台页面变化仍需人工验收。
 
 ## 文档
 
@@ -91,7 +91,7 @@ npm.cmd run check:ui
 | [运行维护（中文）](docs/operations.md) / [Operations (English)](docs/operations.en.md) | 正式环境、访问、升级、故障与回退 |
 | [开发说明](docs/development.md) | 本地开发、测试与数据隔离 |
 | [架构](docs/architecture.md) | 网关、三个模块与数据存储 |
-| [共享 UI](ui/README.md) | tokens、组件、期间选择器与同步规则 |
+| [共享 UI](UI/README.md) | tokens、组件、期间选择器与同步规则 |
 | [原生飞牛打包工作流](.github/workflows/fnos-native.yml) | FPK 构建与交付 |
 | [验收规则](docs/verification.md) | 源码测试与真实验收的边界 |
 | [数据版本托管](docs/data-version-operations.md) | UVCS 业务快照、恢复与限制 |
@@ -105,10 +105,10 @@ npm.cmd run check:ui
 
 | 版本 | 状态 | 菜鸟浏览器 |
 | --- | --- | --- |
-| [0.15.6](https://github.com/907609732/lingtu-ecommerce-workbench/releases/tag/v0.15.6) | 最近一次实机核验的正式安装版本 | 销售与经营总览分别保留登录资料 |
+| [0.15.6](https://github.com/wucheng520/LTTLT-ecommerce-workbench/releases/tag/v0.15.6) | 最近一次实机核验的正式安装版本 | 销售与经营总览分别保留登录资料 |
 | 0.15.7 | 已构建并归档到私有发布草稿，尚未安装到正式 NAS | 一个 Chromium 共用登录状态，各模块使用受控标签页 |
 
-0.15.7 候选包软件提交：`aa6218c2f004c98b609b7ce97b91c91b55ef4ead`。[完整构建](https://github.com/907609732/lingtu-ecommerce-workbench/actions/runs/43155768567)有 962 项通过、0 项失败、3 项条件跳过，并通过干净运行环境验收。[归档任务](https://github.com/907609732/lingtu-ecommerce-workbench/actions/runs/43157591549)保留同次 FPK、对应源码及校验文件。安装后的局域网与远程入口复测仍待完成。
+0.15.7 候选包软件提交：`aa6218c2f004c98b609b7ce97b91c91b55ef4ead`。[完整构建](https://github.com/wucheng520/LTTLT-ecommerce-workbench/actions/runs/43155768567)有 962 项通过、0 项失败、3 项条件跳过，并通过干净运行环境验收。[归档任务](https://github.com/wucheng520/LTTLT-ecommerce-workbench/actions/runs/43157591549)保留同次 FPK、对应源码及校验文件。安装后的局域网与远程入口复测仍待完成。
 
 CI 通过不代表正式 NAS 已升级，也不代替真实平台账号采集验收。候选证据对应上述提交，不表示 0.15.7 源码已在 `main`，也不表示所有分支均已合并；分支与发布状态以实际 Git 历史和 Releases 为准。
 

@@ -45,3 +45,6 @@ out/
 tooling/build-units/*/artifact/
 tooling/build-units/*/.verification/
 tooling/build-units/*/dependencies/
+
+# Local build, test, and delivery outputs
+/.local/

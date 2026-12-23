@@ -22,7 +22,7 @@ Ubuntu 24.04 runner 还需按 [Chromium 官方说明](https://chromium.googlesou
 
 ```sh
 # 仅构建机：先准备官方系统 python3、curl、CA、git；绝不能在正式 NAS 执行。
-sudo bash deploy/fnos/build-native.sh /tmp/new-native-output
+sudo bash deploy/fnos/build-native.sh .local/artifacts/fnos-native
 ```
 
 输出目录必须不存在且位于源码目录外。脚本通过签名 apt 索引准备固定版本软件包、从带 Debian 补丁的 xorg-server 源码构建 Xvfb，并使用标准 lddtree 收集私有共享库。保留 NAS 的 glibc 2.36/loader；不在 NAS 安装浏览器依赖、不更改全局 LD_LIBRARY_PATH。锁定版本不可下载时构建失败，不能悄悄换浏览器。来源与许可证见 [THIRD-PARTY.md](THIRD-PARTY.md)。

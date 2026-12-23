@@ -6,7 +6,7 @@ import {targets,assetNames} from '../scripts/sync-ui-assets.mjs';
 const root=path.resolve(import.meta.dirname,'..');
 test('shared UI distributes only to the three browser business desks',()=>{
  assert.deepEqual(targets,['apps/purchase/public/ui','apps/sales/public/ui','apps/overview/public/ui']);
- for(const target of targets) for(const name of assetNames()) assert.deepEqual(fs.readFileSync(path.join(root,target,name)),fs.readFileSync(path.join(root,'ui',name)),target+'/'+name);
+ for(const target of targets) for(const name of assetNames()) assert.deepEqual(fs.readFileSync(path.join(root,target,name)),fs.readFileSync(path.join(root,'UI',name)),target+'/'+name);
 });
 test('browser pages load shared tokens and period controllers without restoring native launch bridges',()=>{
  for(const id of ['purchase','sales','overview']){
@@ -20,7 +20,7 @@ test('browser pages load shared tokens and period controllers without restoring 
 });
 
 test('browser navigation shares the same palette as its three business desks',()=>{
- assert.deepEqual(fs.readFileSync(path.join(root,'server/public/tokens.css')),fs.readFileSync(path.join(root,'ui/tokens.css')));
+ assert.deepEqual(fs.readFileSync(path.join(root,'server/public/tokens.css')),fs.readFileSync(path.join(root,'UI/tokens.css')));
  assert.match(fs.readFileSync(path.join(root,'server/public/index.html'),'utf8'),/\/web\/tokens\.css/);
  assert.match(fs.readFileSync(path.join(root,'server/public/shell.css'),'utf8'),/var\(--lt-brand/);
 });

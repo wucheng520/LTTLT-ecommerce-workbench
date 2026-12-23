@@ -8,7 +8,7 @@
 
 开发数据、正式数据和程序版本分离。正式模式必须明确已有账本路径，拒绝缺失账本及默认回退。业务规则继续由三个模块实现，不更换 SQLite。需要浏览器登录的采集通过用户会话助手运行。
 
-共享审批协议位于 `shared/protocol/approval.mjs`，加载资源位于 `shared/ui/`。同步命令为 `npm.cmd run sync:approval`（检查）及 `npm.cmd run sync:loading`（同步）。
+共享审批协议位于 `shared/protocol/approval.mjs`，加载资源位于 `UI/loading/`。同步命令为 `npm.cmd run sync:approval`（检查）及 `npm.cmd run sync:loading`（同步）。
 
 云仓和历史买家订单导出已移出 ERP，使用现有独立软件；ERP 不负责启动或更新它们。旧数据与授权仍保留，不能把删除源码视为删除账本许可。
 

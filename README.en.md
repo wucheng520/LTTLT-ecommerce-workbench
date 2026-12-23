@@ -10,12 +10,12 @@ A browser workspace for fnOS NAS: launch it from the fnOS desktop and keep progr
 
 [简体中文（默认）](README.md) · **English**
 
-[![Release](https://img.shields.io/github/v/release/907609732/lingtu-ecommerce-workbench?color=0071e3&label=Release)](https://github.com/907609732/lingtu-ecommerce-workbench/releases)
-[![Browser ERP checks](https://github.com/907609732/lingtu-ecommerce-workbench/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/907609732/lingtu-ecommerce-workbench/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/wucheng520/LTTLT-ecommerce-workbench?color=0071e3&label=Release)](https://github.com/wucheng520/LTTLT-ecommerce-workbench/releases)
+[![Browser ERP checks](https://github.com/wucheng520/LTTLT-ecommerce-workbench/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wucheng520/LTTLT-ecommerce-workbench/actions/workflows/ci.yml)
 ![Node.js 24+](https://img.shields.io/badge/Node.js-24%2B-339933)
 ![fnOS native](https://img.shields.io/badge/fnOS-native-0B7A5C)
 
-**[Releases](https://github.com/907609732/lingtu-ecommerce-workbench/releases)** · [Issues](https://github.com/907609732/lingtu-ecommerce-workbench/issues) · [Operations](docs/operations.en.md)
+**[Releases](https://github.com/wucheng520/LTTLT-ecommerce-workbench/releases)** · [Issues](https://github.com/wucheng520/LTTLT-ecommerce-workbench/issues) · [Operations](docs/operations.en.md)
 
 </div>
 
@@ -62,7 +62,7 @@ Backups must target a new directory and are checked with SHA-256 and SQLite `int
 Requires Node.js 24 or newer, npm, and Git. Distribution packages bundle their runtime; development data stays isolated from production ledgers. Run these commands in Windows PowerShell.
 
 ```powershell
-git clone https://github.com/907609732/lingtu-ecommerce-workbench.git
+git clone https://github.com/wucheng520/LTTLT-ecommerce-workbench.git
 cd lingtu-ecommerce-workbench
 npm.cmd ci --ignore-scripts
 npm.cmd --prefix apps/purchase ci --ignore-scripts
@@ -82,7 +82,7 @@ npm.cmd run test:overview
 npm.cmd run check:ui
 ```
 
-Modules: `apps/purchase`, `apps/sales`, `apps/overview`; host and gateway: `server/`; shared protocols: `shared/`; shared styles: `ui/`. Warehouse and buyer-order export tools have separate projects. Passing source tests does not prove real platform collection or a production ledger switch; real login, CAPTCHA, and platform page changes still require manual acceptance.
+Modules: `apps/purchase`, `apps/sales`, `apps/overview`; host and gateway: `server/`; shared protocols: `shared/`; shared styles: `UI/`. Warehouse and buyer-order export tools have separate projects. Passing source tests does not prove real platform collection or a production ledger switch; real login, CAPTCHA, and platform page changes still require manual acceptance.
 
 ## Documentation
 
@@ -91,7 +91,7 @@ Modules: `apps/purchase`, `apps/sales`, `apps/overview`; host and gateway: `serv
 | [Operations (English)](docs/operations.en.md) / [运行维护（中文）](docs/operations.md) | Production environment, access, upgrades, troubleshooting, and rollback |
 | [Development (Chinese)](docs/development.md) | Local development, tests, and data isolation |
 | [Architecture (Chinese)](docs/architecture.md) | Gateway, three modules, and data storage |
-| [Shared UI (Chinese)](ui/README.md) | Tokens, components, period picker, and sync rules |
+| [Shared UI (Chinese)](UI/README.md) | Tokens, components, period picker, and sync rules |
 | [Native fnOS build workflow](.github/workflows/fnos-native.yml) | FPK build and delivery |
 | [Acceptance rules (Chinese)](docs/verification.md) | Boundaries between source tests and real acceptance |
 | [Data version hosting (Chinese)](docs/data-version-operations.md) | UVCS business snapshots, restoration, and limits |
@@ -105,10 +105,10 @@ The acceptance record below is dated **November 12, 2026**. It does not claim th
 
 | Version | Status | Cainiao browser |
 | --- | --- | --- |
-| [0.15.6](https://github.com/907609732/lingtu-ecommerce-workbench/releases/tag/v0.15.6) | Last verified production installation | Separate sales and overview profiles |
+| [0.15.6](https://github.com/wucheng520/LTTLT-ecommerce-workbench/releases/tag/v0.15.6) | Last verified production installation | Separate sales and overview profiles |
 | 0.15.7 | Built and archived in a private release draft; not installed on the production NAS | One shared Chromium login state with controlled tabs per module |
 
-0.15.7 candidate runtime commit: `aa6218c2f004c98b609b7ce97b91c91b55ef4ead`. The [full build](https://github.com/907609732/lingtu-ecommerce-workbench/actions/runs/43155768567) recorded 962 passes, zero failures, and three conditional skips, including clean-runtime acceptance. The [archive job](https://github.com/907609732/lingtu-ecommerce-workbench/actions/runs/43157591549) retained the matching FPK, corresponding source, and checksums. LAN and remote entry checks after installing 0.15.7 remain pending.
+0.15.7 candidate runtime commit: `aa6218c2f004c98b609b7ce97b91c91b55ef4ead`. The [full build](https://github.com/wucheng520/LTTLT-ecommerce-workbench/actions/runs/43155768567) recorded 962 passes, zero failures, and three conditional skips, including clean-runtime acceptance. The [archive job](https://github.com/wucheng520/LTTLT-ecommerce-workbench/actions/runs/43157591549) retained the matching FPK, corresponding source, and checksums. LAN and remote entry checks after installing 0.15.7 remain pending.
 
 CI success does not mean production has been upgraded and does not replace collection acceptance with a real platform account. This evidence belongs to the commit above; it does not mean 0.15.7 source is already on `main` or that all branches have been merged. Use the actual Git history and Releases for branch and release status.
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {formatPeriod,parsePeriod,shiftPeriod} from '../ui/period-picker.mjs';
+import {formatPeriod,parsePeriod,shiftPeriod} from '../UI/period-picker.mjs';
 
 test('真实日历校验区分闰年、世纪年和不存在的日期',()=>{
   for(const day of ['2000-02-29','2024-02-29','2026-04-30'])assert.equal(parsePeriod('day',day),day);

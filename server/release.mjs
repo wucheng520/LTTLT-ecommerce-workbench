@@ -48,12 +48,17 @@ function npm(folder, args) {
 }
 export async function prepareRelease(target, { install = true } = {}) {
   target = path.resolve(target);
-  if (
-    target === root ||
-    target.startsWith(root + path.sep) ||
-    fs.existsSync(target)
-  )
-    throw Error("版本必须使用源码目录以外的新目录");
+  const relative = path.relative(root, target);
+  const inSource = !path.isAbsolute(relative) && relative !== ".." &&
+    !relative.startsWith(".." + path.sep);
+  if ((inSource && !relative.startsWith(".local" + path.sep)) || fs.existsSync(target))
+    throw Error("版本必须使用 .local 下或源码目录以外的新目录");
+  if (inSource) {
+    for (let parent = target; path.relative(root, parent); parent = path.dirname(parent)) {
+      if (fs.lstatSync(parent, { throwIfNoEntry: false })?.isSymbolicLink())
+        throw Error("版本输出路径不能包含符号链接");
+    }
+  }
   const result = spawnSync(
     "git",
     ["ls-files", "--cached", "--others", "--exclude-standard", "-z"],
@@ -65,7 +70,7 @@ export async function prepareRelease(target, { install = true } = {}) {
     .filter(Boolean)
     .filter(
       (n) =>
-        /^(?:server\/|shared\/|ui\/)/.test(n) ||
+        /^(?:server\/|shared\/|UI\/)/.test(n) ||
         /^apps\/(?:purchase|sales|overview)\/(?:server\.mjs$|package(?:-lock)?\.json$|workbench-manifest\.json$|lib\/|public\/)/.test(
           n,
         ),
