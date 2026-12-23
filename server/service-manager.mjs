@@ -1,3 +1,4 @@
+import {ledgerFile} from '../shared/erp-database.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -66,7 +67,7 @@ export class ServiceManager{
       const live=await this.capabilities(id);if(live)return live;
       const manifest=JSON.parse(fs.readFileSync(path.join(c.root,'package.json'),'utf8'));
       if(manifest.name!==c.package)throw Error('工作区不是对应扩展');
-      if(!fs.existsSync(path.join(c.dataDir,c.db))&&!(c.managed&&c.allowInitialize===true))throw Error('原账本不存在，已阻止创建空账本');
+      if(!fs.existsSync(c.db===defaults()[id]?.db?ledgerFile(c.dataDir,id):path.join(c.dataDir,c.db))&&!(c.managed&&c.allowInitialize===true))throw Error('原账本不存在，已阻止创建空账本');
       if(!fs.existsSync(path.join(c.root,'node_modules','express')))throw Error(c.managed?'功能运行组件缺失，请重新安装完整工作台':'该扩展缺少依赖，请在对应工作区执行 npm.cmd ci');
       executable=c.nodePath||process.execPath;
       if(!executable)throw Error('MODULE_NOT_INSTALLED：请先安装此模块需要的共享运行环境');

@@ -54,7 +54,7 @@ export class CollectorQueue {
  }
  release(owner,token,{unresolved=false}={}){if(!this.lease)return;this.verify(owner,token);if(!unresolved||this.reservation?.phase==='reserved')this.save(null);this.lease=null;clearTimeout(this.leaseTimer);this.changed();}
  cancelOwner(owner){for(const item of [...this.pending])if(item.owner===owner){this.pending.splice(this.pending.indexOf(item),1);this.clean(item);item.reject(fail('采集连接已断开，本次排队操作已取消'));}this.changed();}
- state(owner){const at=this.pending.findIndex(i=>i.owner===owner);if(at>=0){const other=this.active?.owner||this.lease?.owner;return {state:'queued',position:at+1,message:other&&other!==owner?`正在等待${other==='sales'?'销售':'经营总览'}采集完成，随后自动继续。`:'采集任务正在排队，稍后自动继续。'};}return {state:this.active?.owner===owner?'running':'idle',position:0,message:''};}
+ state(owner){const at=this.pending.findIndex(i=>i.owner===owner);if(at>=0){const other=this.active?.owner||this.lease?.owner;return {state:'queued',position:at+1,message:other&&other!==owner?`正在等待${other==='sales'?'销售':other==='warehouse'?'云仓':'经营总览'}采集完成，随后自动继续。`:'采集任务正在排队，稍后自动继续。'};}return {state:this.active?.owner===owner?'running':'idle',position:0,message:''};}
  pump(){
   if(this.active||this.closed)return;
   const index=this.pending.findIndex(i=>!this.lease||i.action==='settleSubmission'||(i.owner===this.lease.owner&&(i.lease===this.lease.token||i.action==='disconnect')));

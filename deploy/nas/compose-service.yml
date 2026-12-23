@@ -10,7 +10,6 @@ services:
       - ./config.json:/var/lib/wucheng-erp/config.json:ro
       - ./state:/var/lib/wucheng-erp/state
       - ./data:/var/lib/wucheng-erp/data
-      - ./data-version:/var/lib/wucheng-erp/data-version
     restart: unless-stopped
     stop_grace_period: 90s
     healthcheck:

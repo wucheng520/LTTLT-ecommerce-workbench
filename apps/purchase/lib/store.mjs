@@ -1,4 +1,6 @@
-import {installDataVersioning,disableDataVersioning,dataVersionBaselineRequired} from '../../../shared/data-version-capture.mjs';
+import {openLedger} from '../../../shared/erp-database.mjs';
+import {openItemTables} from './item-tables.mjs';
+import {retireVersionTriggers} from '../../../shared/retire-version-triggers.mjs';
 import {createPurchaseActorContext} from './actor-context.mjs';
 import {openOrderAttachments} from './order-attachments.mjs';
 import {preserveShipments} from '../public/shipments.mjs';
@@ -7,7 +9,7 @@ import {openMonthLocks} from './month-locks.mjs';
 import {attributePatch,includedInSpend} from '../public/order-attributes.mjs';
 import {notImportedOrder} from './import-review.mjs';
 import {normalizeClassification,defaultClassification,classificationTotals,contribution,hasCategory} from '../public/classification.mjs';
-import {DatabaseSync,backup} from 'node:sqlite';
+import {backup} from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
@@ -17,10 +19,9 @@ import {importRules} from '../public/import-rules.mjs';
 
 export function openStore(dir){
  fs.mkdirSync(dir,{recursive:true});for(const folder of ['originals','staging','backups'])fs.mkdirSync(path.join(dir,folder),{recursive:true});
- const db=new DatabaseSync(path.join(dir,'purchases.sqlite')),actors=createPurchaseActorContext(),auditActor=actors.json;
+ const db=openLedger(dir,'purchase'),actors=createPurchaseActorContext(),auditActor=actors.json;
 
- if(!process.env.LINGTU_DATA_VERSION_DIR&&process.env.LINGTU_DATA_VERSION_MODE==='disabled')disableDataVersioning(db);
- const dataVersioning=process.env.LINGTU_DATA_VERSION_DIR?installDataVersioning({db,module:'purchase',dataDir:dir,versionDir:process.env.LINGTU_DATA_VERSION_DIR,initializing:true}):null;
+ retireVersionTriggers(db);
  db.function('purchase_admin_allowed',()=>0);db.function('purchase_admin_batch',()=> '');
  db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
  CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY, platform TEXT NOT NULL, account TEXT NOT NULL, order_no TEXT NOT NULL, date TEXT NOT NULL, paid_at TEXT NOT NULL, supplier TEXT NOT NULL, status TEXT NOT NULL, amount_cents INTEGER NOT NULL, refund_cents INTEGER NOT NULL, shipping_cents INTEGER NOT NULL, note TEXT NOT NULL, items TEXT NOT NULL, fingerprint TEXT NOT NULL, source_id TEXT, original TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE(platform,account,order_no));
@@ -37,8 +38,8 @@ export function openStore(dir){
   const channel=origin?.channel||(source?(JSON.parse(source.metadata||'{}').method==='ocr'?'desktop':'spreadsheet'):'desktop');
   return {sourceChannel:channel,sourceFilename:source?.filename||'',uploadedBy:origin?.username||(()=>{const record=db.prepare("SELECT actor_json FROM audit WHERE order_id=? AND action='create' ORDER BY id LIMIT 1").get(r.id);const actor=JSON.parse(record?.actor_json||'null');return actor?.label||actor?.login||actor?.id||'';})(),sourceLabel:(channel==='mobile'?'手机上传':channel==='order-transfer'?'历史订单核对导入':channel==='spreadsheet'?'表格导入':'电脑人工录入 / 上传')+(source?' · '+source.filename:'')};
  };
- let attachments;
- const decode=r=>r?({id:r.id,platform:r.platform,account:r.account,orderNo:r.order_no,date:r.date,paidAt:r.paid_at,supplier:r.supplier,status:r.status,excludedFromSpend:!!r.excluded_from_spend,amountCents:r.amount_cents,refundCents:r.refund_cents,shippingCents:r.shipping_cents,note:r.note,classification:r.classification?JSON.parse(r.classification):defaultClassification(),...deliveryOf(JSON.parse(r.delivery||'{}')),supplierContact:JSON.parse(r.supplier_contact||'null'),attachmentIds:attachments?.ids(r.id)||[],items:JSON.parse(r.items),fingerprint:db.prepare('SELECT canonical_fingerprint FROM order_fingerprint_compat WHERE order_id=? AND stored_fingerprint=?').get(r.id,r.fingerprint)?.canonical_fingerprint||r.fingerprint,sourceId:r.source_id,...originOf(r),createdAt:r.created_at,updatedAt:r.updated_at}):null;
+ let attachments,readItems;
+ const decode=r=>r?({id:r.id,platform:r.platform,account:r.account,orderNo:r.order_no,date:r.date,paidAt:r.paid_at,supplier:r.supplier,status:r.status,excludedFromSpend:!!r.excluded_from_spend,amountCents:r.amount_cents,refundCents:r.refund_cents,shippingCents:r.shipping_cents,note:r.note,classification:r.classification?JSON.parse(r.classification):defaultClassification(),...deliveryOf(JSON.parse(r.delivery||'{}')),supplierContact:JSON.parse(r.supplier_contact||'null'),attachmentIds:attachments?.ids(r.id)||[],items:readItems?readItems(r.id):JSON.parse(r.items),fingerprint:db.prepare('SELECT canonical_fingerprint FROM order_fingerprint_compat WHERE order_id=? AND stored_fingerprint=?').get(r.id,r.fingerprint)?.canonical_fingerprint||r.fingerprint,sourceId:r.source_id,...originOf(r),createdAt:r.created_at,updatedAt:r.updated_at}):null;
  if(!db.prepare('PRAGMA table_info(orders)').all().some(c=>c.name==='delivery')){
   db.exec('BEGIN IMMEDIATE');
   try{
@@ -111,6 +112,7 @@ export function openStore(dir){
   }catch(e){db.exec('ROLLBACK');db.close();throw e;}
  }
  if(!db.prepare('PRAGMA table_info(orders)').all().some(c=>c.name==='supplier_contact'))db.exec("ALTER TABLE orders ADD COLUMN supplier_contact TEXT NOT NULL DEFAULT 'null'");
+ readItems=openItemTables(db);
  const list=()=>db.prepare('SELECT * FROM orders ORDER BY date DESC, created_at DESC').all().map(decode);
  const get=id=>decode(db.prepare('SELECT * FROM orders WHERE id=?').get(id));
  const find=o=>{
@@ -239,7 +241,6 @@ export function openStore(dir){
   async backup(file){await backup(db,file);},
   close(){monthLocks.close();db.close();}
  };
- if(process.env.LINGTU_DATA_VERSION_DIR){api.dataVersioning=dataVersioning;dataVersioning.refresh();if(!db.prepare('SELECT 1 FROM data_version_events LIMIT 1').get()||dataVersionBaselineRequired(db))dataVersioning.baseline();const withActor=api.withActor;api.withActor=(actor,fn)=>api.dataVersioning.run({actor},()=>withActor(actor,fn));}
  return api;
 }
 export const included=includedInSpend;

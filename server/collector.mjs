@@ -202,7 +202,10 @@ export async function startCollector(config, { factory, onError } = {}) {
     }
     publish();
     timer = setInterval(publishSafely, 1000);
-    return { stop, status: () => ({ ok: !failure && !stopping, error: failure?.message }) };
+    return { stop, runWarehouse(work){
+      if(!shared||!queue)throw Error('请先启用共享菜鸟浏览器');
+      return queue.enqueue('warehouse','collect',work);
+    }, status: () => ({ ok: !failure && !stopping, error: failure?.message }) };
   } catch (e) {
     await stop();
     throw e;

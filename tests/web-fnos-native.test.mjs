@@ -121,6 +121,7 @@ test('migration requires stopped verified complete source and preserves private 
  fs.writeFileSync(path.join(c.modules.sales.dataDir,'month.lock'),'LOCK CONTENT');
  fs.mkdirSync(path.join(source,'browser-profiles','sales'),{recursive:true});
  fs.writeFileSync(path.join(source,'browser-profiles','sales','Preferences'),'PRIVATE PROFILE');
+ fs.mkdirSync(path.join(source,'uvcs-home'));
  fs.writeFileSync(path.join(source,'uvcs-home','auth.conf'),'PRIVATE UVCS');
  const ledger=new DatabaseSync(path.join(c.modules.purchase.dataDir,databases.purchase));
  fs.writeFileSync(path.join(c.modules.purchase.dataDir,'originals','invoice.pdf'),'retained original');
@@ -305,6 +306,7 @@ test('missing required browsers fail startup instead of a false ready status',as
 });
 test('stopped full backup retains credentials, validates restore, and cannot recurse into its source',async t=>{
  const dir=fixture(t),data=path.join(dir,'data'),file=await configureNative(options(data));
+ fs.mkdirSync(path.join(data,'uvcs-home'));
  fs.writeFileSync(path.join(data,'uvcs-home','private-auth'),'PRIVATE UVCS');
  await assert.rejects(backupNative(data,path.join(data,'backups','unsafe')),/源|内部/);
  const result=await backupNative(data,path.join(dir,'backup'));

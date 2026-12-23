@@ -53,7 +53,9 @@ export function createPurchaseAgentService({store,key,binding,operations}){
     try{const value=await op.commit(p.input,p.privateData,ctx);if(value?.ok===false||value?.verified===false)throw fail('COMMIT_VERIFICATION_FAILED','业务写后复核尚未通过',409);const result={state:'completed',ok:true,receipt:{id:randomUUID(),approvalId:proof.approvalId,idempotencyKey:ctx.idempotencyKey,capabilityId:p.capabilityId,...binding(),result:value}};db.prepare('UPDATE agent_receipts SET body=? WHERE actor_id=? AND idempotency_key=?').run(JSON.stringify(result),a.id,ctx.idempotencyKey);return result;}
     catch(error){db.prepare('UPDATE agent_receipts SET body=? WHERE actor_id=? AND idempotency_key=?').run(JSON.stringify({state:'unknown',ok:false,preparedId:id,approvalId:proof.approvalId,error:error.message,code:error.code,idempotencyKey:ctx.idempotencyKey}),a.id,ctx.idempotencyKey);throw error;}
    }
-   try{return store.transaction(()=>{const value=op.commit(p.input,p.privateData,ctx);if(value?.then)throw fail('ASYNC_TRANSACTION','异步操作不可在同步事务中提交');const result={state:'completed',ok:true,receipt:{id:randomUUID(),approvalId:proof.approvalId,idempotencyKey:ctx.idempotencyKey,capabilityId:p.capabilityId,...binding(),result:value}};db.prepare('INSERT INTO agent_receipts VALUES(?,?,?,?)').run(a.id,ctx.idempotencyKey,digest,JSON.stringify(result));return result;});}catch(error){for(const undo of rollback.reverse()){try{undo();}catch{}}throw error;}
+   let committed;try{committed=store.transaction(()=>{const value=op.commit(p.input,p.privateData,ctx);if(value?.then)throw fail('ASYNC_TRANSACTION','异步操作不可在同步事务中提交');const result={state:'completed',ok:true,receipt:{id:randomUUID(),approvalId:proof.approvalId,idempotencyKey:ctx.idempotencyKey,capabilityId:p.capabilityId,...binding(),result:value}};db.prepare('INSERT INTO agent_receipts VALUES(?,?,?,?)').run(a.id,ctx.idempotencyKey,digest,JSON.stringify(result));return result;});}catch(error){for(const undo of rollback.reverse()){try{undo();}catch{}}throw error;}
+   await op.afterCommit?.(committed.receipt.result);
+   return committed;
   }
  };
 }

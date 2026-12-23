@@ -47,7 +47,7 @@ if [[ ${ERP_BUILD_TRIAL:-0} == 1 ]]; then
    TRIM_USERNAME=erpbuild TRIM_APPNAME=wuchengerptrial \
    erp_mode=fresh erp_origin=https://192.168.1.100:5667 \
    erp_origins=http://192.168.1.100:5666,https://192.168.1.100:5667 \
-   wizard_uvcs_install=0 /bin/sh "$trial_cmd/install_callback"
+   /bin/sh "$trial_cmd/install_callback"
  [[ -f "$trial_install/volume/@wuchengerptrial-data/erp/config/web.json" ]]
  [[ ! -e "$trial_install/volume/@wuchengerp-data" ]]
  triallibs="$trial/runtime/sysroot/usr/lib/x86_64-linux-gnu:$trial/runtime/sysroot/lib/x86_64-linux-gnu:$trial/runtime/sysroot/usr/lib:$trial/runtime/sysroot/lib"

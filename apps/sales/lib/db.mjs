@@ -1,5 +1,5 @@
-import {installDataVersioning,disableDataVersioning,dataVersionBaselineRequired} from '../../../shared/data-version-capture.mjs';
-import { DatabaseSync } from 'node:sqlite';
+import {openLedger} from '../../../shared/erp-database.mjs';
+import {retireVersionTriggers} from '../../../shared/retire-version-triggers.mjs';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
@@ -12,11 +12,11 @@ import {openMonthAdmin} from '../../../shared/month-admin.mjs';
 export function openStore(dir) {
   mkdirSync(dir,{recursive:true});
   for(const d of ['originals','backups','reports','inbox'])mkdirSync(path.join(dir,d),{recursive:true});
-  const db=new DatabaseSync(path.join(dir,'sales.sqlite'));
+  const db=openLedger(dir,'sales');
 
- if(!process.env.LINGTU_DATA_VERSION_DIR&&process.env.LINGTU_DATA_VERSION_MODE==='disabled')disableDataVersioning(db);
- const dataVersioning=process.env.LINGTU_DATA_VERSION_DIR?installDataVersioning({db,module:'sales',dataDir:dir,versionDir:process.env.LINGTU_DATA_VERSION_DIR,initializing:true}):null;
+ retireVersionTriggers(db);
   db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=10000;
+  CREATE TABLE IF NOT EXISTS sales_import_stage(import_id TEXT PRIMARY KEY REFERENCES imports(id) ON DELETE CASCADE,headers TEXT NOT NULL,rows_json TEXT NOT NULL) STRICT;
   CREATE TABLE IF NOT EXISTS shops(id TEXT PRIMARY KEY,platform TEXT NOT NULL,name TEXT NOT NULL,receipts TEXT NOT NULL,manual INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS imports(id TEXT PRIMARY KEY,shop_id TEXT NOT NULL REFERENCES shops(id),dataset TEXT NOT NULL,filename TEXT NOT NULL,sha256 TEXT NOT NULL,original_path TEXT NOT NULL,created_at TEXT NOT NULL,status TEXT NOT NULL,context_json TEXT NOT NULL,preview_json TEXT NOT NULL);
@@ -90,6 +90,5 @@ export function openStore(dir) {
     notice(message){db.prepare('INSERT INTO notices(id,message,created_at) VALUES(?,?,?)').run(id(),message,now());},
     close(){monthAdmin.close();db.close();}
   };
-  if(process.env.LINGTU_DATA_VERSION_DIR){store.dataVersioning=dataVersioning;dataVersioning.refresh();if(!db.prepare('SELECT 1 FROM data_version_events LIMIT 1').get()||dataVersionBaselineRequired(db))dataVersioning.baseline();}
  return store;
 }

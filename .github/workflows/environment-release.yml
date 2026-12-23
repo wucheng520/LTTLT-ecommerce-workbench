@@ -48,6 +48,9 @@ jobs:
           npm ci --prefix apps/purchase --ignore-scripts
           npm ci --prefix apps/sales --ignore-scripts
           npm ci --prefix apps/overview --ignore-scripts
+          node scripts/prepare-warehouse.mjs unified-warehouse-release --fetch
+          if ($LASTEXITCODE -ne 0) { throw 'Cainiao Warehouse source preparation failed.' }
+          $env:ERP_WAREHOUSE_STAGE = (Resolve-Path .local/unified-warehouse-release).Path
           node server/release.mjs "$env:GITHUB_WORKSPACE/.local/ci/accepted-release"
           if ($LASTEXITCODE -ne 0) { throw 'Common release acceptance failed.' }
       - name: Build and accept Windows package with bundled Node

@@ -8,7 +8,7 @@ async function openBrowser(){
   const shared=session.nativeBrowser?.shared===true;
   const chooser=document.querySelector('#browser-modules'),description=document.querySelector('#browser-description');
   if(chooser)chooser.hidden=shared;
-  if(description)description.textContent=shared?'销售与经营总览共用一个菜鸟账号和登录状态，各自在独立标签页采集，任务会自动排队。切换账号会同时影响两个模块。':'销售与经营总览各自保留登录状态。请在对应浏览器中完成登录，再回到业务台连接采集。';
+  if(description)description.textContent=shared?'销售、经营总览和云仓共用菜鸟登录状态。切换账号会同时影响这些模块。':'销售与经营总览各自保留登录状态。请在对应浏览器中完成登录，再回到业务台连接采集。';
   for(const link of document.querySelectorAll('[data-module]'))link.setAttribute('aria-current',link.dataset.module===selected?'page':'false');
   const target=new URL(publicPrefix+'/web/novnc/vnc.html',location.origin);
   target.search=new URLSearchParams({autoconnect:'true',resize:'scale',host:location.hostname,port:location.port||(location.protocol==='https:'?'443':'80'),encrypt:location.protocol==='https:'?'true':'false',path:(publicPrefix+'/api/workbench/v1/native-browser/'+selected+'/websockify').replace(/^\//,''),show_dot:'true'});

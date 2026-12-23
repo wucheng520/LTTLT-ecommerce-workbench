@@ -53,7 +53,7 @@
 
 以下内容不进入 Git、文档示例、CI 或发布包：正式账本、附件、Cookie 与登录资料、密钥、密码库、运行状态和备份。GitHub Actions 处理源码构建与合成测试，不携带正式数据。开发入口只监听本机，默认数据位于 `.codex-artifacts/web-dev/data`，与正式账本隔离。
 
-启用数据版本托管时，白名单业务快照和必要附件会纳入独立、需认证的 UVCS 数据仓库托管流程；授权、会话、运行状态和历史备份不在导出范围。只有取得真实 changeset 才显示已托管，且待上传内容可能排队；它不能替代本机业务备份。
+统一架构以 ERP 和菜鸟云仓两个 SQLite 数据库保存业务数据，停写备份由 NAS 管理。旧版 UVCS 历史随原数据保留，迁移版停止业务快照的自动提交。
 
 备份必须写入新目录，以 SHA-256 与 SQLite `integrity_check` 校验；恢复只写新目录，并安排恢复演练。外部副本仍需复制到可信存储。清理旧程序或测试目录前核对运行实例、挂载和备份用途，不删除账本、独立云仓或其他服务。
 
@@ -82,7 +82,7 @@ npm.cmd run test:overview
 npm.cmd run check:ui
 ```
 
-模块：`apps/purchase`、`apps/sales`、`apps/overview`；宿主与网关：`server/`；共享协议：`shared/`；共享样式：`UI/`。云仓和买家订单导出使用独立项目。源码测试通过不代表真实平台采集或正式账本切换成功；真实登录、验证码与平台页面变化仍需人工验收。
+模块：`apps/purchase`、`apps/sales`、`apps/overview`；宿主与网关：`server/`；共享协议：`shared/`；共享样式：`UI/`。统一发行包可内置菜鸟云仓，买家订单导出仍为独立项目。源码测试通过不代表真实平台采集或正式账本切换成功；真实登录、验证码与平台页面变化仍需人工验收。
 
 ## 文档
 
@@ -94,7 +94,7 @@ npm.cmd run check:ui
 | [共享 UI](UI/README.md) | tokens、组件、期间选择器与同步规则 |
 | [原生飞牛打包工作流](.github/workflows/fnos-native.yml) | FPK 构建与交付 |
 | [验收规则](docs/verification.md) | 源码测试与真实验收的边界 |
-| [数据版本托管](docs/data-version-operations.md) | UVCS 业务快照、恢复与限制 |
+| [双库迁移演练](docs/nas-data-rehearsal.md) | 停写备份、合库核对、内置云仓与回退 |
 | [历史迁移记录](docs/browser-only-migration.md) | 浏览器服务迁移背景，仅供追溯 |
 
 历史浏览器服务和迁移文档用于追溯，当前环境以运行维护文档为准。仓库保留源码、锁文件、运行资源和文档；构建产物由发布流程交付。

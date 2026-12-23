@@ -1,3 +1,4 @@
+import {assertModuleBackupAvailable} from '../../shared/erp-database.mjs';
 import {resolveStoredFile} from '../../shared/stored-file.mjs';
 import {stageTaobao,commitTaobao,taobaoFunds,taobaoStatement,taobaoMovements,taobaoMovement,taobaoMovementRows} from './lib/taobao.mjs';
 import {installLocalIntegration} from './lib/local-integration.mjs';
@@ -141,7 +142,7 @@ export function createApp({dataDir=path.join(root,'data'),port=17869,demo=false,
   app.post('/api/rates',async(q,r)=>{const m=month(q.body.month),data=monthData(s,m);const dates=[...data.operations.filter(x=>x.currency!=='CNY').map(x=>x.end),...data.ledger.filter(x=>x.date.startsWith(m)&&x.currency!=='CNY').map(x=>x.date)];r.json(await fetchRates(s,dates));});
   app.get('/api/export',async(q,r)=>{const buf=await exportWorkbook(s,q.query);r.set('Content-Disposition',`attachment; filename="sales-${q.query.period}.xlsx"`);r.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(buf);});
   app.get('/api/backups',(q,r)=>r.json(listBackups(s).map(({name,files,created_at,bytes,reason})=>({name,files:files.length,created_at,bytes,reason}))));
-  app.post('/api/backups',async(q,r)=>r.json(await makeBackup(s)));
+  app.post('/api/backups',async(q,r)=>{assertModuleBackupAvailable(s.dir,'sales');r.json(await makeBackup(s));});
   app.post('/api/backups/:name/verify',(q,r)=>r.json(verifyBackup(s,q.params.name)));
   app.post('/api/backups/:name/restore-copy',(q,r)=>r.json(restoreBackup(s,q.params.name,path.join(s.dir,'recovered',q.params.name))));
   app.post('/api/jobs',(_q,r)=>r.status(410).json({code:'FEATURE_RETIRED',error:'月度自动任务已停用；已有报表继续可读取'}));

@@ -52,6 +52,16 @@ jobs:
       - run: npm run check
       - run: npm run sync:approval
       - run: npm run check:ui
+      - name: Prepare pinned Cainiao Warehouse for integration tests
+        shell: pwsh
+        run: |
+          node scripts/prepare-warehouse.mjs unified-warehouse --fetch
+          if ($LASTEXITCODE -ne 0) { throw 'Cainiao Warehouse source preparation failed.' }
+          npm ci --prefix .local/unified-warehouse --omit=dev --ignore-scripts
+          if ($LASTEXITCODE -ne 0) { throw 'Cainiao Warehouse dependency install failed.' }
+          npm audit --prefix .local/unified-warehouse --omit=dev --audit-level=high
+          if ($LASTEXITCODE -ne 0) { throw 'Cainiao Warehouse production dependency audit failed.' }
+          "ERP_WAREHOUSE_STAGE=$((Resolve-Path .local/unified-warehouse).Path)" >> $env:GITHUB_ENV
       - run: npm test
       - run: npm run test:purchase
       - run: npm run test:sales

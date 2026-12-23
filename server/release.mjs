@@ -46,7 +46,7 @@ function npm(folder, args) {
   });
   if (r.status !== 0) throw Error("npm 依赖准备失败：" + folder);
 }
-export async function prepareRelease(target, { install = true } = {}) {
+export async function prepareRelease(target, { install = true, warehouseSource=process.env.ERP_WAREHOUSE_STAGE } = {}) {
   target = path.resolve(target);
   const relative = path.relative(root, target);
   const inSource = !path.isAbsolute(relative) && relative !== ".." &&
@@ -88,6 +88,24 @@ export async function prepareRelease(target, { install = true } = {}) {
     fs.mkdirSync(path.dirname(output), { recursive: true });
     fs.copyFileSync(source, output);
   }
+  if(warehouseSource){
+    const source=fs.realpathSync(warehouseSource);
+    const marker=JSON.parse(fs.readFileSync(path.join(source,'shared-browser.json'),'utf8'));
+    if(marker.version!==1||marker.source!=='0.10.17')throw Error('云仓构建来源不匹配');
+    const copy=(rel)=>{
+      const file=path.join(source,rel),stat=fs.lstatSync(file);
+      if(stat.isDirectory()){
+        for(const name of fs.readdirSync(file))copy(rel+'/'+name);
+      }else{
+        if(!stat.isFile()||/\.(sqlite|key|env|log)$/.test(file))throw Error('云仓构建文件异常');
+        const name='apps/warehouse/'+rel,output=path.join(target,name);
+        fs.mkdirSync(path.dirname(output),{recursive:true});
+        fs.copyFileSync(file,output,fs.constants.COPYFILE_EXCL);
+        names.push(name);
+      }
+    };
+    for(const rel of ['LICENSE','core','nas','desktop','scripts','package.json','package-lock.json','config.json','shared-browser.json'])copy(rel);
+  }
   const original = JSON.parse(
     fs.readFileSync(path.join(root, "package.json"), "utf8"),
   );
@@ -119,7 +137,7 @@ export async function prepareRelease(target, { install = true } = {}) {
       "--omit=dev",
     ]);
     npm(target, ["ci", "--ignore-scripts", "--omit=dev"]);
-    for (const id of ["purchase", "sales", "overview"])
+    for (const id of ["purchase", "sales", "overview",...(warehouseSource?["warehouse"]:[])])
       npm(path.join(target, "apps", id), [
         "ci",
         "--ignore-scripts",

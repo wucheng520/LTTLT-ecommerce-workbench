@@ -82,7 +82,7 @@ npm.cmd run test:overview
 npm.cmd run check:ui
 ```
 
-Modules: `apps/purchase`, `apps/sales`, `apps/overview`; host and gateway: `server/`; shared protocols: `shared/`; shared styles: `UI/`. Warehouse and buyer-order export tools have separate projects. Passing source tests does not prove real platform collection or a production ledger switch; real login, CAPTCHA, and platform page changes still require manual acceptance.
+Modules: `apps/purchase`, `apps/sales`, `apps/overview`; host and gateway: `server/`; shared protocols: `shared/`; shared styles: `UI/`. The unified build can include Cainiao Warehouse. Buyer-order export remains a separate project. Passing source tests does not prove real platform collection or a production ledger switch; real login, CAPTCHA, and platform page changes still require manual acceptance.
 
 ## Documentation
 

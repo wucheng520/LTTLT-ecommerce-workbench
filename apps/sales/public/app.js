@@ -198,11 +198,31 @@ try{
  const initialURL=new URL(location.href),requestedRole=salesIdentityFromURL(initialURL.href);
  if(requestedRole){await api('/api/personnel/session',{role:requestedRole});Object.assign(boot,await api('/api/bootstrap'));}
  if(initialURL.searchParams.has('identity')){initialURL.searchParams.delete('identity');history.replaceState(null,'',initialURL.pathname+initialURL.search+initialURL.hash);}
- state.period=boot.month;$('#shop').insertAdjacentHTML('beforeend',shopOptions()+'<option value="shared" hidden>多店共用</option>');readRoute();
- const periodRoot=$('[data-picker="sales-main"]');periodRoot.dataset.grain=state.grain;periodRoot.dataset.period=state.period;periodPicker=mountPeriodPickers(periodRoot,{onChange:({grain,period})=>{state.grain=grain;state.period=period;if(state.view==='freight'){const q=new URLSearchParams(location.hash.split('?')[1]||'');q.set('month',month());q.set('shop_id',state.shop);history.replaceState(null,'','#freight?'+q);}if(['reconciliation','sources','imports','close','manual'].includes(state.view))history.replaceState(null,'',contextRoute(state.view,state.accountSettlements?{mode:'settlements'}:{}));render().catch(error=>toast(error.message));}}).get('sales-main');
+ const host=window.frameElement;
+ state.period=host?.dataset.wired?host.dataset.month:boot.month;$('#shop').insertAdjacentHTML('beforeend',shopOptions()+'<option value="shared" hidden>多店共用</option>');readRoute();
+ const periodRoot=$('[data-picker="sales-main"]');periodRoot.dataset.grain=state.grain;periodRoot.dataset.period=state.period;periodPicker=mountPeriodPickers(periodRoot,{onChange:({grain,period})=>{state.grain=grain;state.period=period;if(grain==='month')host?.dispatchEvent(new CustomEvent('wc-month',{detail:period}));if(state.view==='freight'){const q=new URLSearchParams(location.hash.split('?')[1]||'');q.set('month',month());q.set('shop_id',state.shop);history.replaceState(null,'','#freight?'+q);}if(['reconciliation','sources','imports','close','manual'].includes(state.view))history.replaceState(null,'',contextRoute(state.view,state.accountSettlements?{mode:'settlements'}:{}));render().catch(error=>toast(error.message));}}).get('sales-main');
  pddUI=createPddUI({$,esc,money,number,api,dialog,toast,boot,state,render,upload:pddUploadForm});
  freightUI=createFreightUI({$,esc,money,api,boot,state,dialog,closeDialog,toast,render,addChart:c=>charts.push(c),addTable:t=>tables.push(t)});
  applyPersonnelUI();$('#demo-banner').hidden=!boot.demo;await render();
+ if(host?.dataset.wired){
+   window.workbenchPeriod=(period,detail)=>{
+     if(document.querySelector('dialog[open]')){toast('请先完成当前操作');return false;}
+     state.grain='month';state.period=period;
+     const params=new URLSearchParams(location.hash.split('?')[1]||'');
+     if(detail){
+       state.shop='all';
+       state.view=freightWorkspace?'freight':'reconciliation';
+       state.accountSettlements=false;
+       params.delete('mode');
+       if(freightWorkspace)params.set('section','records');
+     }
+     params.set('month',period);params.set('shop_id',state.shop);
+     history.replaceState(null,'','#'+state.view+'?'+params);
+     syncPeriodUI();void render().catch(e=>toast(e.message));
+     return true;
+   };
+   host.dispatchEvent(new CustomEvent('wc-ready',{detail:state.period}));
+ }
 }catch(e){$('#content').textContent=e.message;}
 
 function shopCreateForm(){

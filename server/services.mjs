@@ -1,3 +1,4 @@
+import {ledgerFile} from '../shared/erp-database.mjs';
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -39,7 +40,7 @@ export async function createSourceServices(
       managed: true,
       allowInitialize:
         config.mode === "development" &&
-        !fs.existsSync(path.join(m.dataDir, databases[id])),
+        !fs.existsSync(ledgerFile(m.dataDir,id)),
       nodePath: process.execPath,
     };
   }
@@ -57,7 +58,7 @@ export async function createSourceServices(
     logDir,
     agentManaged: true,
     startupTimeoutMs: config.fnos?.basePrefix === "/app/wuchengerptrial" ? 60000 : 30000,
-    environment: { LINGTU_MONTH_ADMIN_DIR: path.join(config.stateDir,"month-admin"), LINGTU_MONTH_ADMIN_LEGACY_PURCHASE_DIR: config.modules.purchase.dataDir, LINGTU_WEB_COLLECTOR: "1", LINGTU_DATA_VERSION_DIR: config.dataVersion?.enabled ? config.dataVersion.dir : "", LINGTU_DATA_VERSION_MODE: config.dataVersion?.enabled ? "enabled" : "disabled" },
+    environment: { LINGTU_MONTH_ADMIN_DIR: path.join(config.stateDir,"month-admin"), LINGTU_MONTH_ADMIN_LEGACY_PURCHASE_DIR: config.modules.purchase.dataDir, LINGTU_WEB_COLLECTOR: "1" },
   });
   manager.businessOnly = true;
   const ownershipFile = path.join(config.stateDir, "web-ownership.json");

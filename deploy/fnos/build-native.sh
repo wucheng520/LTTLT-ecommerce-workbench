@@ -68,6 +68,10 @@ bash "$helper/prepare-native-runtime.sh" "$runtime" "$work"
 # Existing accepted-release builder installs production Linux dependencies.
 cd "$repo"
 export npm_execpath="$runtime/node/lib/node_modules/npm/bin/npm-cli.js"
+if [[ -z ${ERP_WAREHOUSE_STAGE:-} ]]; then
+ node scripts/prepare-warehouse.mjs unified-warehouse-release --fetch
+ export ERP_WAREHOUSE_STAGE="$repo/.local/unified-warehouse-release"
+fi
 node server/release.mjs "$stage/app/erp"
 version=$("$runtime/node/bin/node" -e "process.stdout.write(JSON.parse(require('node:fs').readFileSync(process.argv[1],'utf8')).version)" "$stage/app/erp/package.json")
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Accepted ERP package.json version is invalid.' >&2; exit 1; }

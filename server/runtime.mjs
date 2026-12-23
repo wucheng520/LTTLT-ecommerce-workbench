@@ -8,8 +8,6 @@ import { validateConfig, moduleIds, ensureNativeRuntimeDirectory } from "./confi
 import { createSourceServices } from "./services.mjs";
 import { controlEndpoint } from "./control.mjs";
 import { verifyServices } from "./readiness.mjs";
-import { createDataVersionWorker } from "./data-version/worker.mjs";
-import { registerDataVersionRoutes } from "./data-version/routes.mjs";
 import { createLogger } from "./log.mjs";
 const publicDir = path.join(import.meta.dirname, "public");
 function publishControlRecord(file, value) {
@@ -26,8 +24,6 @@ const assetVersion = () =>
     .update(fs.readFileSync(path.join(publicDir, "shell.js")))
     .update(fs.readFileSync(path.join(publicDir, "shell.css")))
     .update(fs.readFileSync(path.join(publicDir, "tokens.css")))
-    .update(fs.readFileSync(path.join(publicDir, "data-versions.js")))
-    .update(fs.readFileSync(path.join(publicDir, "data-versions.css")))
     .digest("hex")
     .slice(0, 16);
 export async function createWebRuntime(
@@ -35,6 +31,8 @@ export async function createWebRuntime(
   {
     watch = input.mode === "development",
     superviseMs = 3000,
+    warehouseSource = null,
+    warehouseQueue = null,
     providedLogger = null,
     logLevel,
     logFile,
@@ -51,11 +49,9 @@ export async function createWebRuntime(
       file: logFile || path.join(logDir, "web.log"),
       scope: "host",
     });
-  let gateway,
+  let warehouse, gateway,
     services,
     timer,
-    versionTimer,
-    dataVersions,
     stopped = false,
     supervising = false;
   const watchers = [],
@@ -87,7 +83,6 @@ export async function createWebRuntime(
         dataDir: config.modules[id].dataDir,
         root: config.modules[id].root,
       });
-    dataVersions = createDataVersionWorker({config});
     services = await createSourceServices(config, { logger });
     gateway = await createWorkbenchGateway({
       services,
@@ -100,11 +95,17 @@ export async function createWebRuntime(
       moduleIds,
       cacheStaticAssets: config.mode === "production",
       localDevelopment: config.mode === "development",
+      warehouseEnabled: warehouseSource?(warehouseQueue?'shared':'preview'):null,
       nativeBrowserEnabled: config.native?.browser?.enabled===true,
       nativeBrowserShared: config.native?.browser?.shared===true,
       registerRoutes: async (app, context) => {
         await registerNativeBrowserRoutes(app,context,config);
-        registerDataVersionRoutes(app, context, dataVersions);
+        app.get('/api/workbench/v1/storage', {preHandler:context.requireSession}, async (_req, reply) => {
+          reply.header('cache-control','no-store');
+          const dirs = [...new Set(moduleIds.map(id=>path.dirname(config.modules[id].dataDir)))];
+          return {paths: config.native ? [config.native.dataRoot] :
+            dirs.length === 1 ? dirs : moduleIds.map(id=>config.modules[id].dataDir)};
+        });
         app.addHook("onRequest", async (req, reply) => {
           if (!["GET", "HEAD"].includes(req.method)) {
             if (services.webStatus().draining)
@@ -126,6 +127,11 @@ export async function createWebRuntime(
         app.addHook("onTimeout", async (req) => {
           activeWrites.delete(req.id);
         });
+        if(warehouseSource){
+          const {registerWarehouse}=await import('./warehouse.mjs');
+          warehouse=await registerWarehouse(app,context,{source:warehouseSource,sharedQueue:warehouseQueue,
+            dataDir:path.join(path.dirname(config.modules.purchase.dataDir),'warehouse')});
+        }
         app.get("/", async (_q, r) =>
           r
             .header("cache-control", "no-store")
@@ -155,9 +161,6 @@ export async function createWebRuntime(
           ["shell.js", "text/javascript"],
           ["shell.css", "text/css"],
           ["tokens.css", "text/css"],
-          ["data-versions.html", "text/html"],
-          ["data-versions.js", "text/javascript"],
-          ["data-versions.css", "text/css"],
         ])
           app.get("/web/" + name, async (q, r) => {
             const rawBytes = fs.readFileSync(path.join(publicDir, name)),
@@ -181,7 +184,6 @@ export async function createWebRuntime(
     });
   } catch (e) {
     logger.error("网页服务启动失败：" + e.message, { code: e.code });
-    await dataVersions?.close();
     await services?.stopOwned().catch(() => {});
     await new Promise((r) => lock.close(r));
     throw e;
@@ -191,7 +193,6 @@ export async function createWebRuntime(
     config,
     services,
     gateway,
-    dataVersions,
     logger,
     async quiesce() {
       if (quiescing) return quiescing;
@@ -204,7 +205,7 @@ export async function createWebRuntime(
           const caps = await Promise.all(
             moduleIds.map((id) => services.capabilities(id)),
           );
-          if (!activeWrites.size && !caps.some((c) => c?.busy)) break;
+          if (!warehouse?.busy() && !activeWrites.size && !caps.some((c) => c?.busy)) break;
           if (Date.now() > deadline) {
             services.resume();
             throw Error("仍有采集或写入任务，请完成任务后更新");
@@ -224,6 +225,7 @@ export async function createWebRuntime(
     },
     async start() {
       await gateway.start();
+      await warehouse?.start();
       logger.info("网页服务已启动", {
         url: config.publicOrigin,
         pid: process.pid,
@@ -258,18 +260,6 @@ export async function createWebRuntime(
         }
       }, superviseMs);
       timer.unref();
-      if(config.dataVersion?.enabled && config.dataVersion.uploadMode!=='user-agent'){
-        let lastVersionError = 0;
-        const upload=()=>dataVersions.tick().catch(e=>{
-          // Retried every five seconds; keep the console readable by logging once a minute.
-          if(Date.now()-lastVersionError<60000)return;
-          lastVersionError=Date.now();
-          logger.error('数据版本上传暂不可用，将自动重试：'+e.message);
-        });
-        versionTimer=setInterval(upload,5000);
-        versionTimer.unref();
-        void upload();
-      }
       if (watch)
         for (const id of moduleIds) {
           const root = config.modules[id].root;
@@ -293,11 +283,9 @@ export async function createWebRuntime(
       if (stopped) return;
       logger.info("网页服务正在停止");
       clearInterval(timer);
-      clearInterval(versionTimer);
       for (const w of watchers) w.close();
       await runtime.quiesce();
       await gateway.stop();
-      await dataVersions.close();
       stopped = true;
       for (const name of ["web-runtime.json", "web-control.json"])
         fs.rmSync(path.join(config.stateDir, name), { force: true });

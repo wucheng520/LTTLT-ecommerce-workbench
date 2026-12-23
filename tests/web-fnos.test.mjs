@@ -30,6 +30,7 @@ test('fnOS-managed access admits authenticated gateway users without an ERP UID 
  const c=validateFnos({...config(os.tmpdir()),accessPolicy:'fnos',allowedUids:undefined});
  assert.equal(fnosIdentity(identity({'x-trim-userid':'1001','x-trim-username':'ordinary'}),c).id,'fnos:nas1:1001');
  assert.throws(()=>validateFnos({...config(os.tmpdir()),accessPolicy:'open'}));
+ assert.throws(()=>fnosIdentity(identity({'x-trim-userid':'1001'}),validateFnos({...config(os.tmpdir()),accessPolicy:'fnos'})),/未获授权/);
  for(const patch of [{'x-trim-userid':''},{'x-trim-userid':'01001'},{'x-trim-username':''},{origin:'https://untrusted.test'}]){
   assert.throws(()=>fnosIdentity(identity(patch),c));
  }
@@ -37,7 +38,7 @@ test('fnOS-managed access admits authenticated gateway users without an ERP UID 
  assert.throws(()=>fnosIdentity(duplicate,c));
 });
 test('fnOS-managed access trusts only the Unix gateway for an ordinary NAS user',{skip:process.platform==='win32'},async t=>{
- const {g,dir}=await gateway(t,{accessPolicy:'fnos'});await g.start();
+ const {g,dir}=await gateway(t,{accessPolicy:'fnos',allowedUids:undefined});await g.start();
  const user={'x-trim-userid':'1001','x-trim-username':'ordinary'};
  const session=await unix(path.join(dir,'app.sock'),undefined,user);
  assert.equal(session.statusCode,200,session.body);

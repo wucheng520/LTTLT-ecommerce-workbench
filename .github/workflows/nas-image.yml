@@ -20,8 +20,8 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - name: Verify Linux data-version recovery
-        run: node --test tests/web-data-version-worker.test.mjs tests/web-collector-connection.test.mjs tests/web-collector.test.mjs
+      - name: Verify Linux business lock preservation
+        run: node --test tests/web-reconciliation-recovery.test.mjs tests/web-collector-connection.test.mjs tests/web-collector.test.mjs
       - name: Verify real fnOS Unix entry and authentication boundaries
         run: |
           npm ci --ignore-scripts
@@ -35,6 +35,8 @@ jobs:
           set -euo pipefail
           npm_cli="$(npm root -g)/npm/bin/npm-cli.js"
           test -f "$npm_cli"
+          node scripts/prepare-warehouse.mjs unified-warehouse-release --fetch
+          export ERP_WAREHOUSE_STAGE="$GITHUB_WORKSPACE/.local/unified-warehouse-release"
           npm_execpath="$npm_cli" node server/release.mjs "$GITHUB_WORKSPACE/.local/ci/nas-release"
           node --input-type=module -e "import {verifyRelease} from './server/release.mjs'; const m=verifyRelease(process.env.GITHUB_WORKSPACE+'/.local/ci/nas-release'); if(!m.acceptance?.ok)process.exit(1); console.log(JSON.stringify({accepted:m.accepted,files:m.files.length,acceptance:m.acceptance}));"
       - name: Build and smoke-test image

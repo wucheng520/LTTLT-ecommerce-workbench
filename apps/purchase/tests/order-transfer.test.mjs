@@ -127,7 +127,7 @@ test('actual process exits before and after commit recover without a second book
  for(const phase of ['afterWrite','afterCommit']){
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'transfer-crash-'));let store=openStore(dir),api=openOrderTransfers(store),p=ready(api),receipt=approve(api,p);store.close();
   const worker=path.join(dir,'worker.mjs');
-  fs.writeFileSync(worker,`import {openStore} from ${JSON.stringify(pathToFileURL(path.resolve('lib/store.mjs')).href)};import {openOrderTransfers} from ${JSON.stringify(pathToFileURL(path.resolve('lib/order-transfer.mjs')).href)};const s=openStore(${JSON.stringify(dir)});const a=openOrderTransfers(s,{${phase}(){process.exit(73)}});await a.commit(${JSON.stringify(p.id)},${JSON.stringify(receipt)},'browser-1');`);
+  fs.writeFileSync(worker,`import {openStore} from ${JSON.stringify(pathToFileURL(path.resolve(import.meta.dirname,'../lib/store.mjs')).href)};import {openOrderTransfers} from ${JSON.stringify(pathToFileURL(path.resolve(import.meta.dirname,'../lib/order-transfer.mjs')).href)};const s=openStore(${JSON.stringify(dir)});const a=openOrderTransfers(s,{${phase}(){process.exit(73)}});await a.commit(${JSON.stringify(p.id)},${JSON.stringify(receipt)},'browser-1');`);
   assert.equal(spawnSync(process.execPath,[worker],{windowsHide:true,timeout:20000}).status,73);
   store=openStore(dir);api=openOrderTransfers(store);
   try{

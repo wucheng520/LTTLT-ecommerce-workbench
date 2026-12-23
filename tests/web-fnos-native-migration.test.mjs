@@ -57,11 +57,11 @@ async function fixture(t,{capture=true,legacy=false}={}){
  }}finally{if(prior===undefined)delete process.env.LINGTU_DATA_VERSION_DIR;else process.env.LINGTU_DATA_VERSION_DIR=prior;if(priorAdmin===undefined)delete process.env.LINGTU_MONTH_ADMIN_DIR;else process.env.LINGTU_MONTH_ADMIN_DIR=priorAdmin;}
  return {dir,source};
 }
-test('real captured and scoped/whole-month locked ledgers migrate byte-for-byte with outbox, snapshots and originals',async t=>{
+test('scoped and whole-month locks and originals survive migration without version tracking',async t=>{
  const {dir,source}=await fixture(t),target=path.join(dir,'target');await sealStoppedSource(source);
  const before=files(source),business=before.filter(([p])=>p!==path.join('config','web.json')&&p!=='migration-manifest.json');
- assert.ok(business.some(([p])=>p.endsWith('snapshot.json')));
- const naked=new DatabaseSync(path.join(source,'data','purchase',databases.purchase));try{assert.throws(()=>naked.prepare('UPDATE imports SET file_path=file_path').run(),/data_version_write_allowed/);}finally{naked.close();}
+ assert.ok(!business.some(([p])=>p.endsWith('snapshot.json')));
+ const naked=new DatabaseSync(path.join(source,'data','purchase',databases.purchase));try{assert.equal(naked.prepare("SELECT count(*) n FROM sqlite_master WHERE name GLOB 'data_version_*'").get().n,0);}finally{naked.close();}
  await configureNative({...options(target),mode:'migrate',sourceRoot:source});
  assert.deepEqual(files(source),before,'migration must not change source bytes');
  for(const [p,digest]of business)assert.equal(hash(path.join(target,p)),digest,p);
@@ -115,28 +115,6 @@ test('legacy relative originals survive locked real-store migration, reads and c
   const manifest=JSON.parse(fs.readFileSync(path.join(s.dir,'backups',backup.name,'manifest.json')));assert.equal(manifest.files.filter(f=>f.path==='originals/sample.txt').length,1);
   const restored=path.join(dir,'restored');restoreBackup(s,backup.name,restored);assert.equal(fs.readFileSync(path.join(restored,'originals/sample.txt'),'utf8'),'Original bytes sales');
  }finally{s.close();if(priorVersion===undefined)delete process.env.LINGTU_DATA_VERSION_DIR;else process.env.LINGTU_DATA_VERSION_DIR=priorVersion;if(prior===undefined)delete process.env.LINGTU_MONTH_ADMIN_DIR;else process.env.LINGTU_MONTH_ADMIN_DIR=prior;}
-});
-
-test('enabled migration requires trusted identity, registers only final workspace and existing retry preserves data',async t=>{
- const {uvcsFixture,expected}=await import('./fnos-native-uvcs-fixture.mjs');const fake=uvcsFixture(t),{source,dir}=await fixture(t,{capture:false});
- const configFile=path.join(source,'config','web.json'),c=JSON.parse(fs.readFileSync(configFile));c.dataVersion={...c.dataVersion,enabled:true,dir:path.join(source,'data-version'),workspace:path.join(source,'data-version','workspace'),cmPath:fake.c.dataVersion.cmPath,repository:expected.repository};
- fs.cpSync(fake.workspace,c.dataVersion.workspace,{recursive:true});const queue=new DatabaseSync(path.join(c.dataVersion.dir,'queue.sqlite'));queue.exec('CREATE TABLE data_version_queue(id TEXT PRIMARY KEY,status TEXT,changeset TEXT)');queue.close();fs.writeFileSync(configFile,JSON.stringify(c));
- await assert.rejects(sealStoppedSource(source),/IDENTITY/);
- await sealStoppedSource(source,{workspaceIdentity:expected});const before=files(source),target=path.join(dir,'published');
- fs.writeFileSync(path.join(source,'uvcs-home','mode'),'error');await sealStoppedSource(source,{workspaceIdentity:expected});
- // Version failure is prepublication; registration failure is tested below with
- // wrong-id, whose version command succeeds but final identity cannot pass.
- fs.writeFileSync(path.join(source,'uvcs-home','mode'),'wrong-id');await sealStoppedSource(source,{workspaceIdentity:expected});
- await assert.rejects(configureNative({...options(target),mode:'migrate',sourceRoot:source}),/UVCS_REGISTRATION/);
- assert.ok(fs.existsSync(path.join(target,'config','web.json')));assert.ok(fs.existsSync(path.join(target,'data','sales','sales.sqlite')));
- const {nativeLifecycle}=await import('../server/fnos-native/lifecycle.mjs');await assert.rejects(nativeLifecycle('start',path.join(target,'config','web.json')),/UVCS_REGISTRATION_NOT_PREPARED/);
- if(process.platform!=='linux'||process.getuid()!==0){const {runSupervisor}=await import('../server/fnos-native/supervisor.mjs');await assert.rejects(runSupervisor(path.join(target,'config','web.json'),{createRuntime:()=>{throw Error('runtime must not start');}}),/UVCS_REGISTRATION_NOT_PREPARED/);}
- fs.unlinkSync(path.join(target,'uvcs-home','mode'));await configureNative({...options(target),mode:'existing'});
- const current=JSON.parse(fs.readFileSync(path.join(target,'config','web.json')));const {assertNativeUvcsPrepared,metadataFingerprint}=await import('../server/fnos-native/uvcs-registration.mjs');assertNativeUvcsPrepared(current);
- fs.appendFileSync(path.join(current.dataVersion.workspace,'.plastic','plastic.wktree'),'next legitimate commit');assertNativeUvcsPrepared(current);
- const {backupNative}=await import('../server/fnos-native/configure.mjs');const backup=path.join(dir,'later-backup');await backupNative(target,backup);
- const manifest=JSON.parse(fs.readFileSync(path.join(backup,'migration-manifest.json')));assert.deepEqual(manifest.uvcs.identity,expected);assert.equal(manifest.uvcs.metadataSha256,metadataFingerprint(current.dataVersion.workspace));
- for(const [p,digest]of before.filter(([p])=>p.startsWith('data'+path.sep)))assert.equal(hash(path.join(target,p)),digest,p);
 });
 
 test('migration persists official VAR runtime independently without changing readonly source logs or financial modes',async t=>{
@@ -212,11 +190,12 @@ test('migration restores readonly month administrator only in private stage and 
 
 test('migration restores only exact active SQLite and existing sidecars without changing bytes before SQLite validation',async t=>{
  const {dir,source}=await fixture(t),target=path.join(dir,'target');
- const active=[...Object.entries(databases).map(([id,name])=>'data/'+id+'/'+name),'state/gateway/gateway.sqlite','state/gateway/gateway-ownership.sqlite','state/month-admin/month-admin.sqlite','state/native-lifecycle.sqlite','state/native-ownership.sqlite','data-version/queue.sqlite'];
+ const active=[...Object.entries(databases).map(([id,name])=>'data/'+id+'/'+name),'state/gateway/gateway.sqlite','state/gateway/gateway-ownership.sqlite','state/month-admin/month-admin.sqlite','state/native-lifecycle.sqlite','state/native-ownership.sqlite'];
  const selected=[];
  for(const relative of active){const file=path.join(source,relative);fs.mkdirSync(path.dirname(file),{recursive:true});if(!fs.existsSync(file)){const db=new DatabaseSync(file);db.exec('CREATE TABLE retained(value TEXT)');db.close();}selected.push(relative);for(const suffix of ['-wal','-shm','-journal']){fs.writeFileSync(file+suffix,'');selected.push(relative+suffix);}}
- const decoys=['data/purchase/originals/month-admin.sqlite-wal','data-version/events/not-an-active-db.sqlite'];
- fs.writeFileSync(path.join(source,decoys[0]),'immutable filename lookalike');fs.copyFileSync(path.join(source,active[0]),path.join(source,decoys[1]));
+ const decoys=['data/purchase/originals/month-admin.sqlite-wal','data-version/events/not-an-active-db.sqlite','data-version/queue.sqlite'];
+ fs.mkdirSync(path.dirname(path.join(source,decoys[1])),{recursive:true});
+ fs.writeFileSync(path.join(source,decoys[0]),'immutable filename lookalike');for(const relative of decoys.slice(1))fs.copyFileSync(path.join(source,active[0]),path.join(source,relative));
  for(const relative of [...selected,...decoys])fs.chmodSync(path.join(source,relative),0o400);
  await sealStoppedSource(source);const before=files(source),modes=new Map(before.map(([p])=>[p,fs.statSync(path.join(source,p)).mode&0o777]));
  // Observe the private copy before SQLite can consume/recover its sidecars.

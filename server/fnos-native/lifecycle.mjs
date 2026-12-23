@@ -1,4 +1,3 @@
-import {assertNativeUvcsPrepared} from './uvcs-registration.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {spawn} from 'node:child_process';
@@ -53,7 +52,6 @@ export async function nativeLifecycle(action,configFile,{startupTimeoutMs,cancel
   }
   if(current.ok)return current;
   if(current.status==='unavailable')throw Error('已有未确认身份的原生服务，拒绝重复启动：'+current.error);
-  assertNativeUvcsPrepared(c);
   ensureNativeRuntimeDirectory(c);
   const logDir=c.native?.runtimeDir?path.join(c.native.runtimeDir,'logs'):c.stateDir;
   fs.mkdirSync(logDir,{recursive:true,mode:0o700});
@@ -91,7 +89,8 @@ export async function main(argv=process.argv.slice(2)){
   const split=value=>value?value.split(/[\s,]+/).filter(Boolean):undefined;
   const packaged=process.env.ERP_NATIVE_PACKAGE==='1';
   const mode=o.mode||process.env.erp_mode||(requested?'existing':undefined);
-  const allowedUids=split(o.uids||process.env.erp_uids);
+  const uidInput=split(o.uids||process.env.erp_uids);
+  const allowedUids=uidInput?.length?uidInput:undefined;
   const file=await configureNative({
    releaseRoot,dataRoot:o.data||process.env.ERP_NATIVE_DATA||requested?.native?.dataRoot,
    mode,sourceRoot:o.source||process.env.erp_source,

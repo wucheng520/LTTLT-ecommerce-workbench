@@ -1,3 +1,4 @@
+import {ledgerFile} from '../shared/erp-database.mjs';
 import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync, backup } from "node:sqlite";
@@ -46,6 +47,12 @@ export async function snapshotData(config, target) {
   target = path.resolve(target);
   if (fs.existsSync(target)) throw Error("备份目录已存在");
   const roots = Object.fromEntries(moduleIds.map(id => [id, config.modules[id].dataDir]));
+  const merged=ledgerFile(roots.purchase,'purchase');
+  const unified=path.basename(merged)==='erp.sqlite';
+  if(unified){
+    const warehouse=path.join(path.dirname(merged),'warehouse');
+    if(fs.existsSync(warehouse))roots.warehouse=warehouse;
+  }
   const adminDir = config.stateDir && path.join(config.stateDir, "month-admin");
   if (adminDir && fs.existsSync(adminDir)) roots["month-admin"] = adminDir;
   for (const dir of Object.values(roots)) {
@@ -58,7 +65,7 @@ export async function snapshotData(config, target) {
     if (target === dir || target.startsWith(dir + path.sep))
       throw Error("备份不能写入源账本目录");
     stopped(dir);
-    if (!fs.existsSync(path.join(dir, databases[id])))
+    if (!fs.existsSync(ledgerFile(dir,id)))
       throw Error("原账本缺失");
   }
   fs.mkdirSync(target, { recursive: true });
@@ -68,6 +75,12 @@ export async function snapshotData(config, target) {
     files: [],
   };
   try {
+    if(unified){
+      const output=path.join(target,'erp.sqlite');
+      const db=new DatabaseSync(merged,{readOnly:true});
+      try{await backup(db,output);}finally{db.close();}
+      manifest.files.push({path:'erp.sqlite',sha256:hash(output),bytes:fs.statSync(output).size});
+    }
     for (const [id, dir] of Object.entries(roots))
       for (const { file, rel } of files(dir)) {
         const output = path.join(target, id, rel);
@@ -108,7 +121,7 @@ export function verifySnapshot(target) {
   for (const r of m.files) {
     if (
       typeof r.path !== "string" ||
-      ![...moduleIds, "month-admin"].includes(r.path.split("/")[0]) ||
+      (r.path!=="erp.sqlite"&&![...moduleIds, "month-admin","warehouse"].includes(r.path.split("/")[0])) ||
       r.path.includes("\\") ||
       r.path.split("/").some((p) => !p || p === "." || p === "..") ||
       seen.has(r.path)
@@ -135,7 +148,7 @@ export function verifySnapshot(target) {
     }
   }
   for (const id of moduleIds)
-    if (!seen.has(id + "/" + databases[id])) throw Error("备份校验缺少账本");
+    if (!seen.has("erp.sqlite")&&!seen.has(id + "/" + databases[id])) throw Error("备份校验缺少账本");
   return { ok: true, files: m.files.length };
 }
 export function restoreSnapshot(source, target) {

@@ -1,3 +1,4 @@
+import {assertModuleBackupAvailable} from '../../shared/erp-database.mjs';
 import express from 'express';
 import {installLocalIntegration} from './lib/local-integration.mjs';
 import {installWorkbenchMigration} from './lib/workbench-migration-routes.mjs';
@@ -37,7 +38,7 @@ export function createApp({dataDir=process.env.OVERVIEW_DATA_DIR||path.join(root
  s.agentTransactionGuard=()=>{if(cainiao.active)throw Object.assign(fail('云仓下载正在归档原件，请完成或暂停后提交财务变更',409),{code:'BACKGROUND_TASK_BUSY'});};
  installOverviewAgentRoutes({app,integration,store:s,sources:src,cainiao});
  app.get('/api/health',(_req,res)=>res.json({app:'lingtu-business-overview',version:integration.state.version,localOnly:true}));
- app.get('/api/bootstrap',(_req,res)=>{const x=src();let salesPort=17870;try{salesPort=Number(fs.readFileSync(path.join(path.dirname(sources.sales),'server.port'),'utf8').trim())||17870;}catch{}res.json({token,month:lastMonth(),categories:CATEGORIES,shops:x.shops,sources:{purchase:{path:sources.purchase,url:'http://127.0.0.1:17868'},sales:{path:sources.sales,url:'http://127.0.0.1:'+salesPort}},errors:x.errors});});
+ app.get('/api/bootstrap',(_req,res)=>{const x=src();let salesPort=17870;try{salesPort=Number(fs.readFileSync(path.join(path.dirname(sources.sales),'server.port'),'utf8').trim())||17870;}catch{}const pendingEditsCount=s.db.prepare("SELECT COUNT(*) AS count FROM integration_edit_drafts WHERE state='draft'").get().count;res.json({token,pendingEditsCount,month:lastMonth(),categories:CATEGORIES,shops:x.shops,sources:{purchase:{path:sources.purchase,url:'http://127.0.0.1:17868'},sales:{path:sources.sales,url:'http://127.0.0.1:'+salesPort}},errors:x.errors});});
  app.get('/api/overview',(req,res)=>res.json(getReport(req.query.month)));
  app.get('/api/dashboard',(req,res)=>res.json(getDashboard(req.query)));
  app.get('/api/details',(req,res)=>res.json(selectRows(req.query.grain?getDashboard(req.query):getReport(req.query.month),req.query)));
@@ -66,9 +67,9 @@ export function createApp({dataDir=process.env.OVERVIEW_DATA_DIR||path.join(root
  app.post('/api/snapshots',(req,res)=>{const r=getReport(req.body.month);if(r.unavailable)throw fail('源账本不可用，不能保存快照',503);if(r.revision!==req.body.revision)throw fail('数据已变化，请刷新后保存',409);const sid=id();s.tx(()=>{s.run('INSERT INTO snapshots VALUES(?,?,?,?,?)',sid,r.month,r.revision,JSON.stringify(r),now());s.audit('snapshot.create',sid,{month:r.month,issues:r.issues.length});});res.json({id:sid});});
  app.get('/api/snapshots/:id',(req,res)=>{const r=s.get('SELECT * FROM snapshots WHERE id=?',req.params.id);if(!r)throw fail('月报不存在',404);res.json(JSON.parse(r.payload));});
  app.get('/api/export',async(req,res)=>{let r;if(req.query.snapshot){const snap=s.get('SELECT payload FROM snapshots WHERE id=?',req.query.snapshot);if(!snap)throw fail('快照不存在',404);r=JSON.parse(snap.payload);}else r=req.query.grain?getDashboard(req.query):getReport(req.query.month);if(r.unavailable)throw fail('源账本不可用，不能导出汇总',503);res.attachment('overview-'+(r.period||r.month)+'.xlsx').send(Buffer.from(await exportReport(r,req.query)));});
- app.post('/api/backups',async(_req,res)=>res.json(await makeBackup(s)));
- app.get('/api/backups/:name',(req,res)=>{if(!/^overview-[\w.-]+\.zip$/.test(req.params.name))throw fail('备份名称无效');res.download(path.join(s.dir,'backups',req.params.name));});
- app.post('/api/backups/restore',restoreUpload.single('file'),async(req,res)=>{if(!req.file)throw fail('请选择备份');res.json(await restoreBackup(req.file.buffer,path.join(s.dir,'restored')));});
+ app.post('/api/backups',async(_req,res)=>{assertModuleBackupAvailable(s.dir,'overview');res.json(await makeBackup(s));});
+ app.get('/api/backups/:name',(req,res)=>{assertModuleBackupAvailable(s.dir,'overview');if(!/^overview-[\w.-]+\.zip$/.test(req.params.name))throw fail('备份名称无效');res.download(path.join(s.dir,'backups',req.params.name));});
+ app.post('/api/backups/restore',restoreUpload.single('file'),async(req,res)=>{assertModuleBackupAvailable(s.dir,'overview');if(!req.file)throw fail('请选择备份');res.json(await restoreBackup(req.file.buffer,path.join(s.dir,'restored')));});
  app.get('/api/audit',(_req,res)=>res.json(s.all('SELECT * FROM audit ORDER BY id DESC LIMIT 200')));
  for(const [url,p]of Object.entries({'chart.js':'chart.js/dist/chart.umd.js','tabulator.js':'tabulator-tables/dist/js/tabulator.min.js','tabulator.css':'tabulator-tables/dist/css/tabulator.min.css'}))app.get('/vendor/'+url,(_req,res)=>res.sendFile(p,{root:path.join(root,'node_modules')}));
  app.use(express.static(path.join(root,'public')));integration.workbench.finalize();
