@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {periodGrainOptions} from '../ui/period-picker.mjs';
+import {periodGrainOptions} from '../UI/period-picker.mjs';
 
 test('月度业务始终展示三个粒度，禁用日和年并给出原因',()=>{
  const options=periodGrainOptions(['month'],'本页按账期处理');

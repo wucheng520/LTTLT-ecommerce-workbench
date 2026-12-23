@@ -12,7 +12,7 @@
 
 修改本目录后执行 `npm.cmd run sync:ui`。它同步到三个业务台的 public/ui/，并将 tokens.css 同步到浏览器入口 server/public/。`npm.cmd run check:ui` 检查副本漂移，CI 也执行此检查。不要手改分发副本。
 
-页面按 tokens.css → base.css → components.css → 所用 vendor 覆盖 → 业务专用样式的顺序加载。加载画面仍由 shared/ui/ 维护，使用原 sync:loading 命令。
+页面按 tokens.css → base.css → components.css → 所用 vendor 覆盖 → 业务专用样式的顺序加载。加载画面仍由 UI/loading/ 维护，使用原 sync:loading 命令。
 
 ## 期间组件
 

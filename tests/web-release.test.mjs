@@ -1,11 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
+import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { prepareRelease, verifyRelease } from "../server/release.mjs";
 test("release exports only web source and never marks an untested directory accepted", async () => {
-  const parent = fs.mkdtempSync(path.join(os.tmpdir(), "web-release-")),
+  const local = fileURLToPath(new URL("../.local/", import.meta.url));
+  fs.mkdirSync(local, { recursive: true });
+  const parent = fs.mkdtempSync(path.join(local, "web-release-")),
     dir = path.join(parent, "candidate");
   try {
     const r = await prepareRelease(dir, { install: false });
@@ -13,7 +15,8 @@ test("release exports only web source and never marks an untested directory acce
     assert(!fs.existsSync(path.join(dir, "core")));
     assert(!fs.existsSync(path.join(dir, "desktop", "launcher")));
     assert(fs.existsSync(path.join(dir, "apps", "sales", "server.mjs")));
-    assert(fs.existsSync(path.join(dir, "ui", "period-picker.mjs")));
+    assert(fs.existsSync(path.join(dir, "UI", "period-picker.mjs")));
+    assert(fs.existsSync(path.join(dir, "UI", "loading", "loading-logo.png")));
     const pkg = JSON.parse(fs.readFileSync(path.join(dir, "package.json")));
     assert(!pkg.dependencies.electron);
     assert.deepEqual(Object.keys(pkg.dependencies).sort(),['@fastify/cookie','@fastify/http-proxy','@fastify/reply-from','fastify','ws']);

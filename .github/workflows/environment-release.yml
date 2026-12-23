@@ -3,7 +3,7 @@ run-name: Environment packages · ${{ github.ref_name }} · ${{ github.sha }}
 on:
   workflow_call:
   push:
-    branches: [main, 'codex/fnos-native']
+    branches: [main]
     paths:
       - .github/workflows/environment-release.yml
       - .github/workflows/fnos-native.yml
@@ -13,7 +13,7 @@ on:
       - deploy/fnos/**
       - server/**
       - apps/**
-      - ui/**
+      - UI/**
       - shared/**
       - tests/**
       - .gitattributes
@@ -43,24 +43,25 @@ jobs:
           npm ci --prefix apps/purchase --ignore-scripts
           npm ci --prefix apps/sales --ignore-scripts
           npm ci --prefix apps/overview --ignore-scripts
-          node server/release.mjs "$env:RUNNER_TEMP/accepted-release"
+          node server/release.mjs "$env:GITHUB_WORKSPACE/.local/ci/accepted-release"
           if ($LASTEXITCODE -ne 0) { throw 'Common release acceptance failed.' }
       - name: Build and accept Windows package with bundled Node
         shell: pwsh
         run: |
-          $out = Join-Path $env:RUNNER_TEMP 'windows-envelope'
-          ./deploy/environments/build-windows.ps1 -AcceptedRelease "$env:RUNNER_TEMP/accepted-release" -OutputDirectory $out -Commit $env:GITHUB_SHA -RunId $env:GITHUB_RUN_ID
+          $out = Join-Path (New-Item -ItemType Directory -Force .local/ci).FullName 'windows-envelope'
+          ./deploy/environments/build-windows.ps1 -AcceptedRelease "$env:GITHUB_WORKSPACE/.local/ci/accepted-release" -OutputDirectory $out -Commit $env:GITHUB_SHA -RunId $env:GITHUB_RUN_ID
           if ($LASTEXITCODE -ne 0) { throw 'Windows environment package build failed.' }
       - uses: actions/upload-artifact@v4
         with:
           name: environment-windows-${{ github.sha }}-${{ github.run_id }}
           path: |
-            ${{ runner.temp }}/windows-envelope.zip
-            ${{ runner.temp }}/windows-envelope.zip.sha256
-            ${{ runner.temp }}/environment-build.json
-            ${{ runner.temp }}/environment-receipt.json
-            ${{ runner.temp }}/environment-acceptance.json
+            ${{ github.workspace }}/.local/ci/windows-envelope.zip
+            ${{ github.workspace }}/.local/ci/windows-envelope.zip.sha256
+            ${{ github.workspace }}/.local/ci/environment-build.json
+            ${{ github.workspace }}/.local/ci/environment-receipt.json
+            ${{ github.workspace }}/.local/ci/environment-acceptance.json
           retention-days: 14
+          include-hidden-files: true
           if-no-files-found: error
           compression-level: 0
   fnos-linux:
@@ -87,21 +88,21 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: environment-windows-${{ github.sha }}-${{ github.run_id }}
-          path: ${{ runner.temp }}/environment-inputs/windows
+          path: ${{ github.workspace }}/.local/ci/environment-inputs/windows
       - uses: actions/download-artifact@v4
         with:
           name: environment-linux-${{ github.sha }}-${{ github.run_id }}
-          path: ${{ runner.temp }}/environment-inputs/linux
+          path: ${{ github.workspace }}/.local/ci/environment-inputs/linux
       - uses: actions/download-artifact@v4
         with:
           name: fnos-native-${{ github.sha }}-${{ github.run_id }}
-          path: ${{ runner.temp }}/environment-inputs/fnos
+          path: ${{ github.workspace }}/.local/ci/environment-inputs/fnos
       - name: Move Linux envelope and fnOS release under unique targets
         shell: bash
         run: |
           set -euo pipefail
-          root="$RUNNER_TEMP/environment-delivery"
-          input="$RUNNER_TEMP/environment-inputs"
+          root="$GITHUB_WORKSPACE/.local/ci/environment-delivery"
+          input="$GITHUB_WORKSPACE/.local/ci/environment-inputs"
           mkdir -p "$root/linux-x64" "$root/fnos-x64"
           mkdir -p "$root/windows-x64"
           cp -a "$input/linux/." "$root/linux-x64/"
@@ -113,11 +114,12 @@ jobs:
           GITHUB_RUN_ID: ${{ github.run_id }}
           ERP_VERSION: ${{ env.ERP_VERSION }}
         run: |
-          node deploy/environments/verify-delivery.mjs "$RUNNER_TEMP/environment-delivery" "$RUNNER_TEMP/environment-delivery/DELIVERY.json"
+          node deploy/environments/verify-delivery.mjs "$GITHUB_WORKSPACE/.local/ci/environment-delivery" "$GITHUB_WORKSPACE/.local/ci/environment-delivery/DELIVERY.json"
       - uses: actions/upload-artifact@v4
         with:
           name: environment-delivery-${{ github.sha }}-${{ github.run_id }}
-          path: ${{ runner.temp }}/environment-delivery/**
+          path: ${{ github.workspace }}/.local/ci/environment-delivery/**
           retention-days: 14
+          include-hidden-files: true
           if-no-files-found: error
           compression-level: 0

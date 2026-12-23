@@ -15,7 +15,8 @@ $artifactRoot = Split-Path $output -Parent
 foreach ($name in @('environment-build.json','environment-acceptance.json','environment-receipt.json',((Split-Path $output -Leaf) + '.zip'),((Split-Path $output -Leaf) + '.zip.sha256'))) {
   if (Test-Path -LiteralPath (Join-Path $artifactRoot $name)) { throw "Artifact sidecar already exists: $name" }
 }
-$scratch = Join-Path ([IO.Path]::GetTempPath()) ("erp-win-build-" + [guid]::NewGuid().ToString('N'))
+$scratchRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../.local/build/windows'))
+$scratch = Join-Path $scratchRoot ("erp-win-build-" + [guid]::NewGuid().ToString('N'))
 $runtime = Join-Path $scratch 'runtime'
 $zipPath = Join-Path $scratch "node-v$nodeVersion-win-x64.zip"
 $sumsPath = Join-Path $scratch 'SHASUMS256.txt'
@@ -80,7 +81,7 @@ try {
 } finally {
   if (Test-Path -LiteralPath $scratch) {
     $resolvedScratch = (Resolve-Path -LiteralPath $scratch).Path
-    $tempPrefix = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\') + '\'
+    $tempPrefix = $scratchRoot.TrimEnd('\') + '\'
     $leaf = Split-Path $resolvedScratch -Leaf
     if (-not $resolvedScratch.StartsWith($tempPrefix, [StringComparison]::OrdinalIgnoreCase) -or $leaf -notmatch '^erp-win-build-[0-9a-f]{32}$') { throw 'Refusing to remove scratch outside the verified temporary prefix.' }
     Remove-Item -LiteralPath $resolvedScratch -Recurse -Force

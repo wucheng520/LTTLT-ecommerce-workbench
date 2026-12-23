@@ -2,7 +2,7 @@ name: Browser ERP checks
 
 on:
   push:
-    branches: [main]
+    branches: [main, trunk]
   pull_request:
 
 permissions:
@@ -20,8 +20,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $archive = Join-Path $env:RUNNER_TEMP "gitleaks.zip"
-          $toolDir = Join-Path $env:RUNNER_TEMP "gitleaks"
+          $workDir = (New-Item -ItemType Directory -Force .local/ci).FullName
+          $archive = Join-Path $workDir "gitleaks.zip"
+          $toolDir = Join-Path $workDir "gitleaks"
           gh release download v8.30.1 --repo gitleaks/gitleaks --pattern "gitleaks_8.30.1_windows_x64.zip" --output $archive
           Expand-Archive -LiteralPath $archive -DestinationPath $toolDir
           & (Join-Path $toolDir "gitleaks.exe") git --redact --no-banner

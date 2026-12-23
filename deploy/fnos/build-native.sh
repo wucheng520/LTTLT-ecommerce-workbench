@@ -10,10 +10,15 @@ source /etc/os-release
 [[ $ID = debian && $VERSION_ID = 12 ]] || { echo 'Build requires Debian bookworm/glibc 2.36.' >&2; exit 1; }
 [[ -x /usr/bin/python3 ]] || { echo 'Build prerequisite: install official Debian python3.' >&2; exit 1; }
 [[ $(getconf GNU_LIBC_VERSION) = 'glibc 2.36' ]]
-out=$(realpath -m -- "${1:-/tmp/wuchengerp-native-output}")
-case "$out/" in "$repo/"*) echo 'Output must be outside source tree.' >&2; exit 1;; esac
+out=$(realpath -m -- "${1:-$repo/.local/artifacts/fnos-native}")
+case "$out/" in
+ "$repo/.local/"?*/) ;;
+ "$repo/"*) echo 'Output must be under .local or outside the source tree.' >&2; exit 1;;
+esac
 [[ ! -e $out ]] || { echo 'Output must be a new directory.' >&2; exit 1; }
-mkdir -p "$out"; work=$(mktemp -d "${ERP_BUILD_WORK_ROOT:-/tmp}/erp.XXXXXXXX")
+work_root=${ERP_BUILD_WORK_ROOT:-"$repo/.local/build/fnos"}
+mkdir -p "$out" "$work_root"
+work=$(mktemp -d "$work_root/erp.XXXXXXXX")
 finish() {
  local result=$?
  if [[ $result != 0 ]]; then
@@ -58,7 +63,7 @@ for folder in cmd wizard; do
   install -D -m755 "$file" "$stage/$folder/$(basename "$file")"
  done < <(git -C "$repo" ls-files "deploy/fnos/wuchengerp/$folder/")
 done
-for p in ICON.PNG ICON_256.PNG app/ui/images/icon_64.png app/ui/images/icon_256.png; do install -D -m644 "$repo/shared/ui/loading-logo.png" "$stage/$p"; done
+for p in ICON.PNG ICON_256.PNG app/ui/images/icon_64.png app/ui/images/icon_256.png; do install -D -m644 "$repo/UI/loading/loading-logo.png" "$stage/$p"; done
 bash "$helper/prepare-native-runtime.sh" "$runtime" "$work"
 # Existing accepted-release builder installs production Linux dependencies.
 cd "$repo"

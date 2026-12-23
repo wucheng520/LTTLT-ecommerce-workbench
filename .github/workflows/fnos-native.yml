@@ -54,7 +54,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/fnos-output" "$RUNNER_TEMP/fnos-work"
+          mkdir -p "$GITHUB_WORKSPACE/.local/ci/fnos-output" "$GITHUB_WORKSPACE/.local/ci/fnos-work"
           # Privilege belongs only to this ephemeral test container. The FPK
           # neither uses Docker nor grants Linux capabilities to its package user.
           docker run --rm --init --privileged --security-opt apparmor=unconfined \
@@ -62,18 +62,18 @@ jobs:
             -e ERP_CI_CHECK_SCOPE="${{ inputs.check_scope || 'focused' }}" \
             -e ERP_BUILD_LINUX="${{ inputs.build_linux && '1' || '0' }}" \
             -e ERP_LINUX_OUTPUT=/output/linux-x64 \
-            -v "$GITHUB_WORKSPACE:/src" -v "$RUNNER_TEMP/fnos-output:/output" \
-            -v "$RUNNER_TEMP/fnos-work:/build" -w /src debian:12-slim \
-            bash deploy/fnos/ci-native.sh 2>&1 | tee "$RUNNER_TEMP/fnos-output/ci-build.log"
+            -v "$GITHUB_WORKSPACE:/src" -v "$GITHUB_WORKSPACE/.local/ci/fnos-output:/output" \
+            -v "$GITHUB_WORKSPACE/.local/ci/fnos-work:/build" -w /src debian:12-slim \
+            bash deploy/fnos/ci-native.sh 2>&1 | tee "$GITHUB_WORKSPACE/.local/ci/fnos-output/ci-build.log"
       - name: Verify payload in clean Debian runtime without system graphics libraries
         shell: bash
         run: |
           set -euo pipefail
           docker run --rm --init --privileged --security-opt apparmor=unconfined \
             -e GITHUB_RUN_ID -e GITHUB_SHA -e ERP_BUILD_LINUX="${{ inputs.build_linux && '1' || '0' }}" \
-            -v "$GITHUB_WORKSPACE:/src:ro" -v "$RUNNER_TEMP/fnos-output:/output" \
-            -v "$RUNNER_TEMP/fnos-work:/build" -w /src debian:12-slim \
-            bash deploy/fnos/verify-clean-runtime.sh 2>&1 | tee "$RUNNER_TEMP/fnos-output/clean-runtime.log"
+            -v "$GITHUB_WORKSPACE:/src:ro" -v "$GITHUB_WORKSPACE/.local/ci/fnos-output:/output" \
+            -v "$GITHUB_WORKSPACE/.local/ci/fnos-work:/build" -w /src debian:12-slim \
+            bash deploy/fnos/verify-clean-runtime.sh 2>&1 | tee "$GITHUB_WORKSPACE/.local/ci/fnos-output/clean-runtime.log"
       - name: Restore ephemeral CI host namespace policy
         if: always() && env.ERP_CI_APPARMOR_USERNS_PREVIOUS != ''
         shell: bash
@@ -81,17 +81,18 @@ jobs:
       - name: Make exported synthetic evidence readable by artifact uploader
         if: always()
         shell: bash
-        run: sudo chmod -R a+rX "$RUNNER_TEMP/fnos-output"
+        run: sudo chmod -R a+rX "$GITHUB_WORKSPACE/.local/ci/fnos-output"
       - name: Upload native FPK, diagnostic FPK and verifiable evidence
         if: always() && !inputs.build_linux
         uses: actions/upload-artifact@v4
         with:
           name: fnos-native-${{ github.sha }}-${{ github.run_id }}
           path: |
-            ${{ runner.temp }}/fnos-output/**
-            !${{ runner.temp }}/fnos-output/linux-x64/**
-            !${{ runner.temp }}/fnos-output/**/*corresponding-source.tar.zst
+            ${{ github.workspace }}/.local/ci/fnos-output/**
+            !${{ github.workspace }}/.local/ci/fnos-output/linux-x64/**
+            !${{ github.workspace }}/.local/ci/fnos-output/**/*corresponding-source.tar.zst
           retention-days: 14
+          include-hidden-files: true
           if-no-files-found: error
           compression-level: 0
       - name: Upload unified fnOS delivery package and verifiable evidence
@@ -100,11 +101,12 @@ jobs:
         with:
           name: fnos-native-${{ github.sha }}-${{ github.run_id }}
           path: |
-            ${{ runner.temp }}/fnos-output/**
-            !${{ runner.temp }}/fnos-output/linux-x64/**
-            !${{ runner.temp }}/fnos-output/release/wuchengerp.fpk
-            !${{ runner.temp }}/fnos-output/**/*corresponding-source.tar.zst
+            ${{ github.workspace }}/.local/ci/fnos-output/**
+            !${{ github.workspace }}/.local/ci/fnos-output/linux-x64/**
+            !${{ github.workspace }}/.local/ci/fnos-output/release/wuchengerp.fpk
+            !${{ github.workspace }}/.local/ci/fnos-output/**/*corresponding-source.tar.zst
           retention-days: 14
+          include-hidden-files: true
           if-no-files-found: error
           compression-level: 0
       - name: Upload standalone Linux package and sidecars
@@ -113,22 +115,24 @@ jobs:
         with:
           name: environment-linux-${{ github.sha }}-${{ github.run_id }}
           path: |
-            ${{ runner.temp }}/fnos-output/linux-x64/*.tar.gz
-            ${{ runner.temp }}/fnos-output/linux-x64/*.tar.gz.sha256
-            ${{ runner.temp }}/fnos-output/linux-x64/environment-build.json
-            ${{ runner.temp }}/fnos-output/linux-x64/environment-receipt.json
-            ${{ runner.temp }}/fnos-output/linux-x64/environment-acceptance.json
-            ${{ runner.temp }}/fnos-output/linux-x64/chrome-sandbox.txt
-            ${{ runner.temp }}/fnos-output/linux-x64/loaded-libraries.json
-            ${{ runner.temp }}/fnos-output/linux-x64/source-companion.txt
+            ${{ github.workspace }}/.local/ci/fnos-output/linux-x64/*.tar.gz
+            ${{ github.workspace }}/.local/ci/fnos-output/linux-x64/*.tar.gz.sha256
+            ${{ github.workspace }}/.local/ci/fnos-output/linux-x64/environment-build.json
+            ${{ github.workspace }}/.local/ci/fnos-output/linux-x64/environment-receipt.json
+            ${{ github.workspace }}/.local/ci/fnos-output/linux-x64/environment-acceptance.json
+            ${{ github.workspace }}/.local/ci/fnos-output/linux-x64/chrome-sandbox.txt
+            ${{ github.workspace }}/.local/ci/fnos-output/linux-x64/loaded-libraries.json
+            ${{ github.workspace }}/.local/ci/fnos-output/linux-x64/source-companion.txt
           retention-days: 14
+          include-hidden-files: true
           if-no-files-found: error
           compression-level: 0
       - name: Upload complete corresponding-source companion
         uses: actions/upload-artifact@v4
         with:
           name: fnos-corresponding-source-${{ github.sha }}-${{ github.run_id }}
-          path: ${{ runner.temp }}/fnos-output/**/*corresponding-source.tar.zst
+          path: ${{ github.workspace }}/.local/ci/fnos-output/**/*corresponding-source.tar.zst
           retention-days: 14
+          include-hidden-files: true
           if-no-files-found: error
           compression-level: 0
