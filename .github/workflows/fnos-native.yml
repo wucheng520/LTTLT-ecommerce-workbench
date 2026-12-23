@@ -13,6 +13,11 @@ on:
         required: false
         type: boolean
         default: false
+      build_trial:
+        description: Also produce an isolated full-native trial FPK
+        required: false
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       check_scope:
@@ -20,6 +25,11 @@ on:
         type: choice
         options: [full, focused]
         default: full
+      build_trial:
+        description: Also produce an isolated full-native trial FPK
+        required: false
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -61,6 +71,7 @@ jobs:
             -e GITHUB_RUN_ID -e GITHUB_SHA -e ERP_BUILD_WORK_ROOT=/build \
             -e ERP_CI_CHECK_SCOPE="${{ inputs.check_scope || 'focused' }}" \
             -e ERP_BUILD_LINUX="${{ inputs.build_linux && '1' || '0' }}" \
+            -e ERP_BUILD_TRIAL="${{ inputs.build_trial && '1' || '0' }}" \
             -e ERP_LINUX_OUTPUT=/output/linux-x64 \
             -v "$GITHUB_WORKSPACE:/src" -v "$GITHUB_WORKSPACE/.local/ci/fnos-output:/output" \
             -v "$GITHUB_WORKSPACE/.local/ci/fnos-work:/build" -w /src debian:12-slim \
@@ -70,7 +81,7 @@ jobs:
         run: |
           set -euo pipefail
           docker run --rm --init --privileged --security-opt apparmor=unconfined \
-            -e GITHUB_RUN_ID -e GITHUB_SHA -e ERP_BUILD_LINUX="${{ inputs.build_linux && '1' || '0' }}" \
+            -e GITHUB_RUN_ID -e GITHUB_SHA -e ERP_BUILD_LINUX="${{ inputs.build_linux && '1' || '0' }}" -e ERP_BUILD_TRIAL="${{ inputs.build_trial && '1' || '0' }}" \
             -v "$GITHUB_WORKSPACE:/src:ro" -v "$GITHUB_WORKSPACE/.local/ci/fnos-output:/output" \
             -v "$GITHUB_WORKSPACE/.local/ci/fnos-work:/build" -w /src debian:12-slim \
             bash deploy/fnos/verify-clean-runtime.sh 2>&1 | tee "$GITHUB_WORKSPACE/.local/ci/fnos-output/clean-runtime.log"
@@ -89,8 +100,43 @@ jobs:
           name: fnos-native-${{ github.sha }}-${{ github.run_id }}
           path: |
             ${{ github.workspace }}/.local/ci/fnos-output/**
+            !${{ github.workspace }}/.local/ci/fnos-output/release/*wuchengerptrial*.fpk
+            !${{ github.workspace }}/.local/ci/fnos-output/release/trial-*
+            !${{ github.workspace }}/.local/ci/fnos-output/release/trial-runtime-evidence/**
+            !${{ github.workspace }}/.local/ci/fnos-output/release/clean-trial-evidence/**
+            !${{ github.workspace }}/.local/ci/fnos-output/release/trial-xvfb/**
+            !${{ github.workspace }}/.local/ci/fnos-output/meson-buildoptions.json
+            !${{ github.workspace }}/.local/ci/fnos-output/meson-log.txt
+            !${{ github.workspace }}/.local/ci/fnos-output/source-provenance.txt
+            !${{ github.workspace }}/.local/ci/fnos-output/SHA256SUMS.txt
             !${{ github.workspace }}/.local/ci/fnos-output/linux-x64/**
             !${{ github.workspace }}/.local/ci/fnos-output/**/*corresponding-source.tar.zst
+          retention-days: 14
+          include-hidden-files: true
+          if-no-files-found: error
+          compression-level: 0
+      - name: Upload isolated trial FPK and evidence
+        if: always() && inputs.build_trial
+        uses: actions/upload-artifact@v4
+        with:
+          name: fnos-trial-${{ github.sha }}-${{ github.run_id }}
+          path: |
+            ${{ github.workspace }}/.local/ci/fnos-output/release/*wuchengerptrial*.fpk
+            ${{ github.workspace }}/.local/ci/fnos-output/release/trial-SHA256SUMS.txt
+            ${{ github.workspace }}/.local/ci/fnos-output/release/trial-PAYLOAD-FILES.txt
+            ${{ github.workspace }}/.local/ci/fnos-output/release/trial-PAYLOAD-SHA256SUMS.txt
+            ${{ github.workspace }}/.local/ci/fnos-output/release/trial-PAYLOAD-SYMLINKS.txt
+            ${{ github.workspace }}/.local/ci/fnos-output/release/trial-artifact-verification.json
+            ${{ github.workspace }}/.local/ci/fnos-output/release/trial-packed-verification.json
+            ${{ github.workspace }}/.local/ci/fnos-output/release/trial-packed-manifest-verification.json
+            ${{ github.workspace }}/.local/ci/fnos-output/release/trial-packed-payload-check.log
+            ${{ github.workspace }}/.local/ci/fnos-output/release/trial-source-info.txt
+            ${{ github.workspace }}/.local/ci/fnos-output/release/trial-receipt.txt
+            ${{ github.workspace }}/.local/ci/fnos-output/release/trial-runtime-evidence/**
+            ${{ github.workspace }}/.local/ci/fnos-output/release/clean-trial-evidence/**
+            ${{ github.workspace }}/.local/ci/fnos-output/release/trial-MANIFEST-SOURCE.txt
+            ${{ github.workspace }}/.local/ci/fnos-output/release/trial-xvfb/**
+            ${{ github.workspace }}/.local/ci/fnos-output/release/trial-source-companion.txt
           retention-days: 14
           include-hidden-files: true
           if-no-files-found: error
@@ -102,6 +148,11 @@ jobs:
           name: fnos-native-${{ github.sha }}-${{ github.run_id }}
           path: |
             ${{ github.workspace }}/.local/ci/fnos-output/**
+            !${{ github.workspace }}/.local/ci/fnos-output/release/*wuchengerptrial*.fpk
+            !${{ github.workspace }}/.local/ci/fnos-output/release/trial-*
+            !${{ github.workspace }}/.local/ci/fnos-output/release/trial-runtime-evidence/**
+            !${{ github.workspace }}/.local/ci/fnos-output/release/clean-trial-evidence/**
+            !${{ github.workspace }}/.local/ci/fnos-output/release/trial-xvfb/**
             !${{ github.workspace }}/.local/ci/fnos-output/linux-x64/**
             !${{ github.workspace }}/.local/ci/fnos-output/release/wuchengerp.fpk
             !${{ github.workspace }}/.local/ci/fnos-output/**/*corresponding-source.tar.zst

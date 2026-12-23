@@ -10,13 +10,15 @@
 
 ## 构建与交付
 
-Windows 的 `build.ps1` 明确拒绝生成旧薄包。推送 `codex/fnos-native` 相关源码会自动运行 GitHub Actions **fnOS native FPK**，迭代检查 native/collector/release/privacy；手动入口可选择 full 全量检查。工作流使用临时 Debian 12 构建容器；仅为测试 Chromium namespace sandbox 允许 CI 容器特权，FPK 不授予 package 用户能力，也不依赖 Docker。
+Windows 的 `build.ps1` 明确拒绝生成旧薄包。需要构建时，在 GitHub Actions 手动运行 **fnOS native FPK**，可选择全量检查。工作流使用临时 Debian 12 构建容器；仅为测试 Chromium namespace sandbox 允许 CI 容器特权，FPK 不授予 package 用户能力，也不依赖 Docker。
 
 Ubuntu 24.04 runner 还需按 [Chromium 官方说明](https://chromium.googlesource.com/chromium/src/+/main/docs/security/apparmor-userns-restrictions.md) 临时放开其 AppArmor 对未配置 Chromium 的 userns 限制，工作流结束恢复原值。此设置只用于一次性 CI 主机，不在 FPK 或 NAS 安装钩子中执行；NAS 必须在原有策略下单独通过非 root sandbox 诊断，不能用关闭 Chromium sandbox 绕过。
 
 构建后先核对实际 FPK 解包与源载荷的全部普通文件集合/SHA256及符号链接目标集合；官方 fnpack 对齐后的 manifest 单独检查全部源字段语义不变及 app.tgz 校验值。随后在全新的 Debian 12 slim 运行容器，直接运行解包后的主包 smoke 和诊断安装钩子，只准备系统 Python、CA 和 util-linux，断言没有宿主 X11/GTK/NSS/字体/XKB。可读取的受控进程 `/proc/maps` 只允许已验包内运行时/原生 npm 依赖和明确的宿主 glibc/loader；sandbox 拒绝读取的进程单独记录。该验证避免构建机图形依赖掩盖私有闭包遗漏，仍不替代 NAS 实机验收。
 
 产物包括 `wuchengerp.fpk`、独立测试包 `wuchengerpdiag.fpk`、`SHA256SUMS.txt`、逐文件 payload 校验清单、`THIRD-PARTY.json`、对应源码 companion、编译参数及合成验收 JSON/截图。下载后先用 SHA256 验证；源码伴随包必须和对应 FPK 一并保存，未来再分发时一并提供。GitHub workflow artifacts 默认保留 14 天，不是长期公开源码下载服务。
+
+手动运行环境发布或原生 FPK 工作流时，可选择构建 `wuchengerptrial.fpk` 隔离试装包。它使用独立 appID、账本目录、Xvfb 构建前缀和浏览器端口，向导仅允许创建合成账本或沿用本试装数据；安装及升级钩子拒绝迁移。trial 有单独的 `fnos-trial-<sha>-<run>` artifact 和 `trial-source-companion.txt`；源码包本身随同次 `fnos-corresponding-source-<sha>-<run>` artifact 提供。分发时需同时保存这两个 artifact，并按引用文件校验源码包 SHA256。默认构建关闭此试装入口，常规三端交付不变。
 
 可在专用临时 Debian 12 amd64 构建机执行：
 

@@ -4,7 +4,7 @@
 
 ## 下载与保留
 
-推送到 `main` 或 `codex/fnos-native` 中匹配环境构建的源码会触发统一工作流，也可手动运行。只有 Windows、Linux、飞牛三个包及其隔离验收全部通过后，工作流才生成 `DELIVERY.json`。包、SHA256、验收记录和飞牛对应源码 companion 作为同一次 GitHub Actions run 的 artifacts 保存 14 天；它们不是公共 Release，不会自动部署、发布到应用商店或改动 NAS。
+合入 `main` 的相关源码会触发统一工作流，也可手动运行。只有 Windows、Linux、飞牛三个包及其隔离验收全部通过后，工作流才生成 `DELIVERY.json`。包、SHA256、验收记录和飞牛对应源码 companion 作为同一次 GitHub Actions run 的 artifacts 保存 14 天；它们不是公共 Release，不会自动部署、发布到应用商店或改动 NAS。
 
 `DELIVERY.json` 记录每个目标的源码版本、commit、run ID、通用业务源码摘要、实际包 SHA256 和验收状态。下载后应使用同一 run 的清单、验收文件及飞牛源码 companion；不要跨 run 拼接不同产物。正式 ERP 服务、账本和入口不由此工作流变更。
 
@@ -29,3 +29,9 @@ Linux 的 systemd 模板须由管理员按包内说明安装，并配置独立�
 统一门禁要求每个目标恰有一份元数据、receipt 和真实验收 JSON；元数据中的 version、commit、run ID 与三端相同，源码摘要一致。门禁会重新计算每个 ZIP、tar.gz 或 FPK 的 SHA256，并确认验收记录声明成功、清理完成且身份与 metadata 相符。缺包、重复目标、跨 run 元数据、验收失败、证据缺失或哈希不符都会阻止交付清单生成。
 
 此流程只验证隔离构建和合成数据，不证明用户 NAS 上已安装，也不执行正式数据迁移、公开发布或正式部署。旧的 Browser release workflow 保留原手动入口名称，并转调统一环境工作流生成三平台交付。
+
+## 飞牛并行试装
+
+NAS 上现有 `wuchengerp` 应用仍在服务时，不能直接用同名主包升级来测试。可选的完整试装包使用独立应用 `wuchengerptrial`、`/app/wuchengerptrial` 中转入口及 `@wuchengerptrial-data` 数据根；浏览器也使用独立端口和 display，Xvfb 按试装 target 另行编译。它复用同次业务 release，并有独立的包哈希和运行证据，不是第四种正式平台交付目标。
+
+试装只新建合成账本或沿用自身数据，不读取正式迁移源；完成局域网、中转身份、启停和隔离性验收后，才进入正式停写备份与迁移。试装包的 CI 检查不替代 NAS 实机验收，主包和正式账本在试装期间保持原部署。
