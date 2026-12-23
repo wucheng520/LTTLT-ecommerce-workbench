@@ -81,7 +81,7 @@ export async function main(argv=process.argv.slice(2)){
  if(action==='seal-source')return {ok:true,manifest:await sealStoppedSource(o.source,{workspaceIdentity:o['workspace-id']||o['workspace-name']||o.repository?{id:o['workspace-id'],name:o['workspace-name'],repository:o.repository}:undefined})};
  if(action==='backup'){
   const c=loadConfig(o.config);await nativeLifecycle('stop',o.config);
-  return backupNative(c.native.dataRoot,o.output);
+  return withNativeLifecycleLock(c.stateDir,()=>backupNative(c.native.dataRoot,o.output,{quarantineBrowserLocks:true}));
  }
  if(action==='configure'){
   // fnOS wizard values arrive as environment fields. No shell eval or credentials
@@ -89,7 +89,19 @@ export async function main(argv=process.argv.slice(2)){
   const requested=o.config?loadConfig(physicalPath(o.config)):undefined;
   const releaseRoot=o.release||process.env.ERP_NATIVE_RELEASE||requested?.releaseRoot,appRoot=path.dirname(releaseRoot||'');
   const split=value=>value?value.split(/[\s,]+/).filter(Boolean):undefined;
-  const file=await configureNative({releaseRoot,dataRoot:o.data||process.env.ERP_NATIVE_DATA||requested?.native?.dataRoot,mode:o.mode||process.env.erp_mode||(requested?'existing':undefined),sourceRoot:o.source||process.env.erp_source,publicOrigin:o.origin||process.env.erp_origin,allowedOrigins:split(o.origins||process.env.erp_origins),allowedUids:split(o.uids||process.env.erp_uids),socketPath:o.socket||process.env.ERP_NATIVE_SOCKET,basePrefix:process.env.ERP_NATIVE_BASE_PREFIX,cmPath:o['cm-path']||process.env.ERP_NATIVE_CM_PATH,runtimeDir:o['runtime-dir']||process.env.ERP_NATIVE_RUNTIME_DIR,requireBrowsers:process.env.ERP_NATIVE_PACKAGE==='1'?true:undefined,browser:process.env.ERP_NATIVE_PACKAGE==='1'?{enabled:true,runtimeRoot:path.join(appRoot,'runtime'),chromiumPath:path.join(appRoot,'runtime','chromium','chrome'),novncRoot:path.join(appRoot,'runtime','novnc')}:undefined});
+  const packaged=process.env.ERP_NATIVE_PACKAGE==='1';
+  const mode=o.mode||process.env.erp_mode||(requested?'existing':undefined);
+  const allowedUids=split(o.uids||process.env.erp_uids);
+  const file=await configureNative({
+   releaseRoot,dataRoot:o.data||process.env.ERP_NATIVE_DATA||requested?.native?.dataRoot,
+   mode,sourceRoot:o.source||process.env.erp_source,
+   publicOrigin:o.origin||process.env.erp_origin,allowedOrigins:split(o.origins||process.env.erp_origins),
+   allowedUids,accessPolicy:packaged&&mode==='fresh'&&!allowedUids?.length?'fnos':undefined,
+   socketPath:o.socket||process.env.ERP_NATIVE_SOCKET,basePrefix:process.env.ERP_NATIVE_BASE_PREFIX,
+   cmPath:o['cm-path']||process.env.ERP_NATIVE_CM_PATH,runtimeDir:o['runtime-dir']||process.env.ERP_NATIVE_RUNTIME_DIR,
+   requireBrowsers:packaged?true:undefined,
+   browser:packaged?{enabled:true,shared:true,runtimeRoot:path.join(appRoot,'runtime'),chromiumPath:path.join(appRoot,'runtime','chromium','chrome'),novncRoot:path.join(appRoot,'runtime','novnc')}:undefined
+  });
   return {ok:true,config:file};
  }
  const r=await nativeLifecycle(action,o.config);if(action==='status'&&!r.ok)process.exitCode=3;return r;

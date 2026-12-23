@@ -3,7 +3,6 @@ import path from 'node:path';
 import net from 'node:net';
 import {spawn} from 'node:child_process';
 import {randomBytes,randomUUID} from 'node:crypto';
-import {createRequire} from 'node:module';
 import WebSocket from 'ws';
 import {ensureNativeRuntimeDirectory} from '../config.mjs';
 
@@ -14,6 +13,7 @@ const versionParts=value=>String(value).match(/\d+(?:\.\d+){1,3}/)?.[0].split('.
 const newer=(left,right)=>{for(let i=0;i<4;i++){if((left[i]||0)!==(right[i]||0))return (left[i]||0)>(right[i]||0);}return false;};
 export function nativeBrowserSpecs(config){
  const browser=config.native?.browser;if(!browser?.enabled)return {};
+ if(browser.shared!==undefined&&typeof browser.shared!=='boolean')throw Error('原生浏览器 shared 共享设置必须为布尔值');
  const result={},ports=new Set(),displays=new Set();
  if(browser.instances&&Object.keys(browser.instances).some(id=>!ids.includes(id)))throw Error('原生浏览器目标未登记');
  for(const [index,id] of ids.entries()){
@@ -22,8 +22,11 @@ export function nativeBrowserSpecs(config){
   const trial=config.fnos?.basePrefix==='/app/wuchengerptrial',cdpPort=custom.cdpPort??(trial?31222:19222)+index,vncPort=custom.vncPort??(trial?31322:19322)+index,display=custom.display??(trial?322:122)+index;
   for(const port of [cdpPort,vncPort]){if(!Number.isInteger(port)||port<1024||port>65535||ports.has(port))throw Error('原生浏览器端口无效或冲突');ports.add(port);}
   if(!Number.isInteger(display)||display<100||display>999||displays.has(display))throw Error('原生浏览器 display 无效或冲突');displays.add(display);
-  result[id]={id,display,cdpPort,vncPort,cdpEndpoint:'http://127.0.0.1:'+cdpPort,vncEndpoint:'http://127.0.0.1:'+vncPort,profile:path.join(config.native.dataRoot,'browser-profiles',id)};
+  result[id]={id,physicalId:id,display,cdpPort,vncPort,cdpEndpoint:'http://127.0.0.1:'+cdpPort,vncEndpoint:'http://127.0.0.1:'+vncPort,profile:path.join(config.native.dataRoot,'browser-profiles',id)};
  }
+ // Validate legacy per-module configuration above, but select the shared
+ // instance explicitly. Coinciding ports never imply shared ownership.
+ if(browser.shared)result.overview={...result.sales,id:'overview',physicalId:'sales'};
  return result;
 }
 function privateDir(dir){fs.mkdirSync(dir,{recursive:true,mode:0o700});if(fs.lstatSync(dir).isSymbolicLink())throw Error('浏览器私有目录不能是链接');fs.chmodSync(dir,0o700);}
@@ -33,20 +36,21 @@ async function available(port){
 function validBrowserSocket(value,port){
  try{const u=new URL(value);return u.protocol==='ws:'&&u.hostname==='127.0.0.1'&&Number(u.port)===port&&!u.username&&!u.password&&!u.search&&!u.hash&&/^\/devtools\/browser\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(u.pathname);}catch{return false;}
 }
-export async function closeNativeBrowser(config,spec,{connect,timeoutMs=2000}={}){
+export async function closeNativeBrowser(config,spec,{timeoutMs=10000}={}){
  if(!validBrowserSocket(spec.browserWebSocketUrl,spec.cdpPort))throw Error('缺少本代 Chromium 唯一调试地址，拒绝按端口重新发现');
- if(!connect){const require=createRequire(path.join(config.modules.sales.root,'package.json'));connect=(url,options)=>require('playwright-core').chromium.connectOverCDP(url,options);}
- // The stored UUID URL cannot attach to another Chromium which later reuses
- // this TCP port. Keep upstream defaults untouched and use its public CDP API.
- const browser=await connect(spec.browserWebSocketUrl,{noDefaults:true,timeout:Math.min(timeoutMs,1500)});let timer;
- try{await Promise.race([(async()=>{const session=await browser.newBrowserCDPSession();await session.send('Browser.close');})(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Chromium graceful close timeout')),timeoutMs);})]);}
- finally{
-  clearTimeout(timer);let disconnectTimer;
-  // Start the official disconnect immediately, but its WebSocket close handshake
-  // must not postpone the caller's identity-checked process cleanup. Any pending
-  // transport is tied to this old socket and ends when that owned Chrome exits.
-  try{await Promise.race([browser.close().catch(()=>{}),new Promise(resolve=>{disconnectTimer=setTimeout(resolve,100);})]);}finally{clearTimeout(disconnectTimer);}
- }
+ if(!Number.isInteger(timeoutMs)||timeoutMs<1||timeoutMs>10000)throw Error('Chromium 关闭等待时间必须有界');
+ // Browser.close is a browser-level CDP command. Attaching Playwright first
+ // initializes every page and can stall before sending it on a loaded NAS.
+ // Use the existing ws transport and saved generation UUID; never rediscover
+ // by port or follow a redirect to an unrelated browser.
+ await new Promise((resolve,reject)=>{
+  const socket=new WebSocket(spec.browserWebSocketUrl,{handshakeTimeout:timeoutMs,maxPayload:65536,followRedirects:false,perMessageDeflate:false});let settled=false;
+  const timer=setTimeout(()=>finish(Error('Chromium graceful close timeout')),timeoutMs);
+  function finish(error){if(settled)return;settled=true;clearTimeout(timer);socket.terminate();error?reject(error):resolve();}
+  socket.once('open',()=>socket.send(JSON.stringify({id:1,method:'Browser.close'}),error=>{if(error)finish(error);}));
+  socket.on('message',data=>{let response;try{response=JSON.parse(data.toString());if(!response||typeof response!=='object'||Array.isArray(response))throw Error();}catch{finish(Error('Chromium 关闭响应无效'));return;}if(response.id===1)finish(response.error||!response.result||typeof response.result!=='object'||Array.isArray(response.result)?Error('Chromium graceful close rejected'):undefined);});
+  socket.once('error',finish);socket.once('close',()=>finish(Error('Chromium closed before close acknowledgement')));
+ });
 }
 export async function probeNativeBrowserReady(kind,spec){
  try{
@@ -57,8 +61,22 @@ export async function probeNativeBrowserReady(kind,spec){
   return await new Promise(resolve=>{const ws=new WebSocket(spec.vncEndpoint.replace('http:','ws:')+'/websockify',['binary'],{origin:spec.vncEndpoint});const timer=setTimeout(()=>{ws.close();resolve(false);},1000);ws.onopen=()=>{clearTimeout(timer);ws.close();resolve(true);};ws.onerror=()=>{clearTimeout(timer);resolve(false);};});
  }catch{return false;}
 }
+export function selectNativeDisplay(preferred,reserved,isOccupied){
+ if(!isOccupied(preferred))return preferred;
+ for(let display=800;display<=999;display++){
+  if(!reserved.has(display)&&!isOccupied(display))return display;
+ }
+ throw Error('原生虚拟显示 :'+preferred+' 已占用，且无空闲备用编号');
+}
+
+function isNativeDisplayOccupied(display){
+ return ['/tmp/.X'+display+'-lock','/tmp/.X11-unix/X'+display].some(file=>{
+  try{fs.lstatSync(file);return true;}catch(error){if(error.code==='ENOENT')return false;throw error;}
+ });
+}
+
 export function createNativeBrowsers(config,{logger,spawnProcess=spawn,probe=probeNativeBrowserReady,readinessTimeoutMs=20000,signal,gracefulClose}={}){
- const browser=config.native?.browser,specs=nativeBrowserSpecs(config),children=[],states={},owned={};
+ const browser=config.native?.browser,specs=nativeBrowserSpecs(config),physicalSpecs=Object.values(specs).filter(s=>s.id===s.physicalId),children=[],states={},owned={};
  let state='stopped',failure=null,starting,stopping,runDir,controller,startSignal;
  const checkCancellation=()=>startSignal?.throwIfAborted();
  const live=child=>child.exitCode===null&&child.signalCode===null&&!child.nativeExited;
@@ -152,7 +170,7 @@ export function createNativeBrowsers(config,{logger,spawnProcess=spawn,probe=pro
      for(const file of [browser.chromiumPath,...['Xvfb','x11vnc','xauth'].map(n=>path.join(bin,n)),path.join(browser.novncRoot,'vnc.html'),...['libvulkan.so.1','libvk_swiftshader.so','vk_swiftshader_icd.json'].map(n=>path.join(chromiumDir,n)),path.join(gioModules,'libdconfsettings.so')])if(!fs.statSync(file).isFile())throw Error('原生浏览器缺少运行文件 '+file);
      const icdLibrary=JSON.parse(fs.readFileSync(vulkanIcd,'utf8')).ICD?.library_path;
      if(typeof icdLibrary!=='string'||path.resolve(chromiumDir,icdLibrary)!==path.join(chromiumDir,'libvk_swiftshader.so'))throw Error('SwiftShader ICD 必须指向同包私有库');
-     for(const s of Object.values(specs)){await available(s.cdpPort);await available(s.vncPort);if(fs.existsSync('/tmp/.X'+s.display+'-lock')||fs.existsSync('/tmp/.X11-unix/X'+s.display))throw Error('原生 display 已占用，拒绝接管');}
+     for(const s of physicalSpecs){await available(s.cdpPort);await available(s.vncPort);}
      const launchRoot=path.join(config.native.runtimeDir||config.stateDir,'native-browser');
      privateDir(path.join(config.native.dataRoot,'browser-profiles'));privateDir(launchRoot);
      runDir=path.join(launchRoot,randomUUID());privateDir(runDir);
@@ -163,7 +181,12 @@ export function createNativeBrowsers(config,{logger,spawnProcess=spawn,probe=pro
      // inherited desktop/plugin overrides from reopening host search paths.
      for(const key of ['GIO_EXTRA_MODULES','VK_ADD_DRIVER_FILES','VK_ADD_LAYER_PATH','VK_ADD_IMPLICIT_LAYER_PATH','VK_INSTANCE_LAYERS','VK_LOADER_LAYERS_ENABLE','VK_LOADER_LAYERS_ALLOW','LIBVA_DRIVER_NAME'])delete baseEnv[key];
      const version=versionParts(await run(browser.chromiumPath,['--version'],baseEnv));if(!version)throw Error('无法确认 Chromium 版本');
-     for(const s of Object.values(specs)){
+     const reservedDisplays=new Set(physicalSpecs.map(spec=>spec.display));
+     for(const spec of physicalSpecs){
+      const display=selectNativeDisplay(spec.display,reservedDisplays,isNativeDisplayOccupied);
+      reservedDisplays.add(display);
+      if(display!==spec.display)logger?.warn?.('原生虚拟显示 :'+spec.display+' 已占用，改用 :'+display);
+      const s={...spec,display};
       let retainedProfile=null,login='unknown';
       if(fs.existsSync(s.profile)){
        if(fs.lstatSync(s.profile).isSymbolicLink())throw Error('浏览器 profile 不能是链接');
@@ -176,7 +199,9 @@ export function createNativeBrowsers(config,{logger,spawnProcess=spawn,probe=pro
       chrome.nativeBrowserSpec={...s};
       if(spawnProcess===spawn){chrome.nativeBrowserOwner=groupMembers(chrome).find(m=>m.pid===chrome.pid);if(!chrome.nativeBrowserOwner||!stillOwnedChrome(chrome))throw Error('无法确认本代 Chromium 进程身份');}
       const vnc=launch(path.join(bin,'x11vnc'),['-display',env.DISPLAY,'-auth',auth,'-listen','127.0.0.1','-localhost','-no6','-rfbport',String(s.vncPort),'-forever','-shared','-nopw','-noxdamage','-norc'],env);vnc.nativeLong=true;await wait('vnc',s,vnc);
-      owned[s.id]=[xvfb,chrome,vnc];states[s.id]={cdpEndpoint:s.cdpEndpoint,display:s.display,login,retainedProfile,ready:true};
+      for(const alias of Object.values(specs).filter(a=>a.physicalId===s.id)){
+       owned[alias.id]=[xvfb,chrome,vnc];states[alias.id]={physicalId:s.id,cdpEndpoint:s.cdpEndpoint,display:s.display,login,retainedProfile,ready:true};
+      }
      }
      state='running';return status();
     }catch(error){failure=error.message;state='failed';await stopChildren();throw error;}
